@@ -1,0 +1,15 @@
+# Check obligatorio «PR con issue» y trailers (guillem-olalla/AI-Brain#55).
+# La lógica vive en guillem-olalla/revisor-action; aquí solo se llama por tag.
+name: pr-con-issue
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-con-issue:
+    uses: guillem-olalla/revisor-action/.github/workflows/pr-con-issue.yml@v2
