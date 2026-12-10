@@ -1,5 +1,6 @@
-# Check obligatorio «PR con issue» y trailers (guillem-olalla/AI-Brain#55).
+# Check obligatorio «PR con issue» y trailers Issue, Actor y Sesion.
 # La lógica vive en guillem-olalla/revisor-action; aquí solo se llama por tag.
+# Repo público: ningún archivo nombra repos privados (lo vigila `atlas revision`).
 name: pr-con-issue
 
 on:
