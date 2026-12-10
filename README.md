@@ -36,3 +36,5 @@ Solo por digest, con `deploy/desplegar.sh`, en un contenedor sin root, de solo l
 ## v2
 
 Este mismo servicio suma el recolector de eventos: `POST /evento` con token por emisor, `GET /flujo` por SSE y `GET /estado`, con SQLite y 30 días de retención. La web añade una suscripción al flujo.
+
+<!-- Prueba del ruleset (guillem-olalla/AI-Brain#55): este PR se cierra sin fusionar. -->
