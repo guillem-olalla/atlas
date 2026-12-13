@@ -21,6 +21,11 @@ Mapa vivo de un harness de agentes: lee un manifiesto YAML y las issues de un re
 - **El aislamiento del contenedor:** sin root, de solo lectura, 128 MB, `127.0.0.1:8790` y publicado solo en la red privada con `tailscale serve`, nunca con Funnel. El token va como secreto de Compose, nunca en la línea de órdenes.
 - **El despliegue** es solo por digest (`deploy/desplegar.sh` con el digest que deja `publicar.yml`), y lo hace una persona en el servidor.
 
+## Skills
+
+- **`.agents/skills/frontend-design/`:** la skill `frontend-design` de `anthropics/skills`, copiada sin cambios del commit `c82f95bc9d46711013adb11f692bcd915f559ce0` (2026-12-04), con su licencia Apache 2.0 al lado (`LICENSE.txt`). Se lee antes de diseñar o rehacer la interfaz de `web/`.
+- Una skill de terceros no se edita aquí: para cambiarla se copia de nuevo desde otro commit fijado, en su propio PR. `tests/test_skills.py` falla si un archivo no es la copia exacta, si falta la licencia o si este archivo no cita el origen y el commit.
+
 ## Issues
 
 Las issues de este repo viven en el repo de datos, que es privado: rama `<n>-slug` y trailers `Issue`, `Actor` y `Sesion` en cada commit, que exige `pr-con-issue / validar`. Por eso aquí no se enlazan.
