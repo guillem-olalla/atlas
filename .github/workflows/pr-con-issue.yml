@@ -1,5 +1,5 @@
 # Check obligatorio «PR con issue» y trailers Issue, Actor y Sesion.
-# La lógica vive en guillem-olalla/revisor-action; aquí solo se llama por tag.
+# La lógica vive en guillem-olalla/revisor-action; aquí solo se llama, por SHA.
 # Repo público: ningún archivo nombra repos privados (lo vigila `atlas revision`).
 name: pr-con-issue
 
@@ -13,4 +13,4 @@ permissions:
 
 jobs:
   pr-con-issue:
-    uses: guillem-olalla/revisor-action/.github/workflows/pr-con-issue.yml@v2
+    uses: guillem-olalla/revisor-action/.github/workflows/pr-con-issue.yml@bb972d66998e3ae6bc8163dad295349dc2475a11
