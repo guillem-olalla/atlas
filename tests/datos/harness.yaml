@@ -22,7 +22,7 @@ nodos:
   - {id: repo-infra, nombre: infra, capa: codigo, tipo: almacen, fase: F0, dueno: persona-a, riesgo: medio,
      ejecuta: script, identidad: ninguna, donde: GitHub, existe: true, enlaces: {repo: ejemplo/infra}}
   - {id: agente-x, nombre: Agente X, capa: servidor, tipo: agente, fase: F1, dueno: persona-a, riesgo: alto,
-     ejecuta: modelo, identidad: clave de API, donde: servidor, existe: false, issue: 1, marcas: [personal],
+     ejecuta: modelo, identidad: clave de API, donde: servidor, existe: true, issue: 1, marcas: [personal],
      enlaces: {repo: ejemplo/app}, cubre: ["ejemplo/app:deploy/compose.yaml#agente"]}
   - {id: servicio-y, nombre: Servicio Y, capa: servidor, tipo: servicio, fase: F1, dueno: persona-a, riesgo: medio,
      ejecuta: script, identidad: ninguna, donde: servidor, existe: true, mejoras: [2],
@@ -36,3 +36,44 @@ aristas:
   - {de: agente-x, a: servicio-y, tipo: lee, protocolo: HTTP}
   - {de: servicio-y, a: tarea-z, tipo: dispara, protocolo: cada hora}
   - {de: repo-infra, a: servicio-y, tipo: despliega, protocolo: compose}
+
+# Solo nombres, permisos y fechas; nunca un valor. Las formas de `vive`, en atlas/credenciales.py.
+credenciales:
+  - id: lectura-app
+    nombre: TOKEN_EJEMPLO
+    clase: pat-fino
+    cuenta: persona-a
+    vive: ["actions:ejemplo/app@produccion#TOKEN_EJEMPLO"]
+    usan: [repo-app]
+    permisos: "solo ejemplo/app; Contents de lectura"
+    caduca: 2026-06-30
+    existe: true
+    comprobado: 2026-01-01
+    fuente: pagina de tokens
+    si_falla: el workflow de ejemplo
+  - id: clave-agente
+    nombre: CLAVE_EJEMPLO
+    clase: api-key
+    cuenta: servicio externo
+    vive: ["compose:ejemplo/app:deploy/compose.yaml#CLAVE_EJEMPLO"]
+    usan: [agente-x]
+    permisos: llamar a la API
+    caduca: nunca
+    revisar: 2026-07-01
+    existe: true
+    comprobado: solo-escrito
+    fuente: compose.yaml
+    si_falla: agente-x
+  - id: acceso-servidor
+    nombre: acceso al servidor de ejemplo
+    clase: clave-ssh
+    cuenta: persona-a
+    vive: ["fuera:portatil de persona-a"]
+    usan: [persona-a]
+    permisos: entrar en el servidor
+    caduca: nunca
+    revisar: 2026-07-01
+    existe: true
+    comprobado: solo-escrito
+    fuente: nota de ejemplo
+    si_falla: el mantenimiento a mano

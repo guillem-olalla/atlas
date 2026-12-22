@@ -1,6 +1,6 @@
 from conftest import issue
 
-from atlas.manifiesto import comparar, normalizar_issues, validar
+from atlas.manifiesto import comparar, comparar_existe, normalizar_issues, validar
 
 
 def test_el_ejemplo_es_valido(m, issues):
@@ -104,9 +104,43 @@ def test_pr_de_prueba_que_anade_un_workflow_sin_nodo_falla(m):
 
 def test_cubre_que_ya_no_existe_en_el_repo(m):
     errores = validar(m, locales={"ejemplo/app": {"ejemplo/app:.github/workflows/ci.yml"}})
-    assert errores == ["cubre sin pieza: ejemplo/app:deploy/compose.yaml#agente (no existe en el repo)"]
+    assert errores == [
+        "cubre sin pieza: ejemplo/app:deploy/compose.yaml#agente (no existe en el repo)",
+        "agente-x: existe es true y ninguna de sus piezas esta en el repo",
+    ]
 
 
 def test_comparar():
     m = {"nodos": [{"id": "a", "cubre": ["r/x:a.yml", "r/y:b.yml"]}]}
     assert comparar(m, "r/x", {"r/x:a.yml", "r/x:c.yml"}) == ({"r/x:c.yml"}, set())
+
+
+APP = "ejemplo/app"
+PIEZAS_APP = {f"{APP}:.github/workflows/ci.yml", f"{APP}:deploy/compose.yaml#agente"}
+
+
+def test_existe_false_con_todas_sus_piezas_falla(m):
+    next(n for n in m["nodos"] if n["id"] == "agente-x")["existe"] = False
+    assert validar(m, locales={APP: PIEZAS_APP}) == ["agente-x: existe es false y todas sus piezas estan en el repo"]
+
+
+def test_existe_true_sin_ninguna_pieza_falla(m):
+    assert "repo-app: existe es true y ninguna de sus piezas esta en el repo" in validar(m, locales={APP: set()})
+
+
+def test_existe_con_parte_de_las_piezas_no_decide(m):
+    y = next(n for n in m["nodos"] if n["id"] == "servicio-y")
+    una = {"ejemplo/infra": {"ejemplo/infra:servicio-y/copia.timer"}}
+    for existe in (True, False):
+        y["existe"] = existe
+        assert comparar_existe(m, una) == []
+
+
+def test_existe_no_se_juzga_sin_todos_los_repos_del_cubre(m):
+    # En un PR solo esta el repo local: un nodo con piezas en otro repo queda para la revision nocturna.
+    x = next(n for n in m["nodos"] if n["id"] == "agente-x")
+    x["existe"] = False
+    x["cubre"].append("ejemplo/infra:otro.service")
+    assert comparar_existe(m, {APP: PIEZAS_APP}) == []
+    con_los_dos = {APP: PIEZAS_APP, "ejemplo/infra": {"ejemplo/infra:otro.service"}}
+    assert "agente-x: existe es false y todas sus piezas estan en el repo" in comparar_existe(m, con_los_dos)

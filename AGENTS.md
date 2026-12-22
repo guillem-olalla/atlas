@@ -2,7 +2,7 @@
 
 Mapa vivo de un harness de agentes: lee un manifiesto YAML y las issues de un repo de datos, y pinta cada pieza en 2D por capas (React Flow y ELK). Trae también la línea de órdenes que valida el manifiesto, genera el catálogo y hace la revisión nocturna.
 
-**Este repo es público y no lleva datos.** El manifiesto real y los estados se leen en el servidor, en tiempo de ejecución. Aquí solo hay código y un manifiesto de ejemplo con nombres genéricos (`tests/datos/harness.yaml`). Ningún archivo nombra repos privados, clientes ni IPs: `python -m atlas revision --publico` lo comprueba cada noche y abre una issue si encuentra uno.
+**Este repo es público y no lleva datos.** El manifiesto real y los estados se leen en el servidor, en tiempo de ejecución. Aquí solo hay código y un manifiesto de ejemplo con nombres genéricos (`tests/datos/harness.yaml`). Ningún archivo nombra repos privados, clientes, IPs ni credenciales reales: `python -m atlas revision --publico` lo comprueba cada noche y abre una issue si encuentra uno.
 
 ## Cómo se testea
 
@@ -16,7 +16,8 @@ Mapa vivo de un harness de agentes: lee un manifiesto YAML y las issues de un re
 
 ## Qué no se toca
 
-- **Datos reales:** ni el manifiesto real, ni issues, ni nombres de repos privados, ni IPs. Un ejemplo nuevo usa nombres genéricos.
+- **Datos reales:** ni el manifiesto real, ni issues, ni nombres de repos privados, ni de credenciales, ni IPs. Un ejemplo nuevo usa nombres genéricos.
+- **Las credenciales no salen en la web ni en el catálogo.** La web publica los errores de `manifiesto.validar`, así que los de credenciales van en `credenciales.validar`, aparte (`tests/test_credenciales.py`).
 - **El ruleset de `main`** (PR y los cuatro checks obligatorios) lo administra el dueño del repo.
 - **El aislamiento del contenedor:** sin root, de solo lectura, 128 MB, `127.0.0.1:8790` y publicado solo en la red privada con `tailscale serve`, nunca con Funnel. El token va como secreto de Compose, nunca en la línea de órdenes.
 - **El despliegue** es solo por digest (`deploy/desplegar.sh` con el digest que deja `publicar.yml`), y lo hace una persona en el servidor.
