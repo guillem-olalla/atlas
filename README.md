@@ -12,11 +12,21 @@ Este repo es público y **no lleva datos**. El manifiesto real y los estados se 
 - Web: selector de fase (se ven esa fase y las anteriores), filtros por capa, estado, tipo, cliente y marca `personal`, y aislar uno o varios nodos (o un proyecto entero) con sus vecinos a N saltos.
 - Avisos visibles si los datos tienen más de 15 minutos, si el token caduca en menos de 14 días o si la última lectura falló.
 - Línea de comandos para el repo de datos:
-  - `python -m atlas validar MANIFIESTO [--issues issues.json] [--local REPO=CARPETA]`: forma del manifiesto, que cada issue tenga su nodo (o la etiqueta `fuera-del-camino-critico`) y que cada pieza desplegable del repo esté en algún `cubre`.
+  - `python -m atlas validar MANIFIESTO [--issues issues.json] [--local REPO=CARPETA]`: forma del manifiesto, que cada issue tenga su nodo (o la etiqueta `fuera-del-camino-critico`), que cada pieza desplegable del repo esté en algún `cubre`, que `existe` cuadre con esas piezas y que cada credencial que nombran los archivos esté declarada.
   - `python -m atlas catalogo MANIFIESTO SALIDA --url-issues URL`: catálogo de agentes en markdown.
-  - `python -m atlas revision MANIFIESTO --salida INFORME [--publico REPO] [--datos REPO]`: revisión nocturna de desajustes entre `cubre` y los repos, repos públicos sin nodo y nombres privados en el repo público.
+  - `python -m atlas revision MANIFIESTO --salida INFORME [--salida-credenciales INFORME] [--issues issues.json] [--publico REPO] [--datos REPO]`: revisión nocturna de todos los repos del manifiesto. En `--salida`, los desajustes: `cubre` y `existe` frente a los repos, issues sin nodo, repos públicos sin nodo y nombres privados en el repo público. En `--salida-credenciales`, las credenciales sin declarar, las que caducan en menos de 14 días y lo que no se ha podido leer.
 
 Una pieza desplegable es un workflow de Actions, un servicio de Compose, un flujo de n8n exportado (`n8n/*.json`) o una unidad de systemd (`.service`, `.timer`). En `cubre` se escribe como `dueno/repo:ruta` o `dueno/repo:ruta#servicio`.
+
+## Credenciales
+
+La sección `credenciales` del manifiesto declara cada clave con su nombre, dónde vive, qué la usa, sus permisos y su caducidad. **Nunca un valor:** no hay campo para él, y un texto con forma de clave da error sin imprimirse. Los campos y las formas de `vive` están en `atlas/credenciales.py`, y hay un ejemplo en `tests/datos/harness.yaml`.
+
+- Los nombres salen de los archivos: `secrets` de los workflows y su entorno, `secrets` y `env_file` de Compose (en su plantilla `.env.example`, nunca en el `.env`), `LoadCredential` de systemd y los flujos de n8n. No hace falta un permiso para leer secretos.
+- Si una credencial no tiene fecha de caducidad, lo dice (`nunca`, `efimera`, `desconocida` o `sin-crear`) y lleva una fecha en `revisar`.
+- Lo que no se puede saber (un nombre dinámico, un `env_file` sin plantilla, un repo ilegible) es un aviso, no un visto bueno.
+- De una variable de entorno solo se sabe que es un secreto por su nombre (`TOKEN`, `SECRET`, `API_KEY`, `CLAVE`…).
+- La web y el catálogo no enseñan nada de esta sección, tampoco sus errores: por eso los da `credenciales.validar` y no `manifiesto.validar`.
 
 ## Desarrollo
 

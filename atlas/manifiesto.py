@@ -109,7 +109,10 @@ def validar(m: dict, issues: list[dict] | None = None, locales: dict[str, set[st
         nodo (como `issue` o en `mejoras`) o llevar la etiqueta fuera-del-camino-critico, y cada
         numero que cita un nodo tiene que existir.
     locales: {repo: piezas encontradas en una copia local}. Cada pieza tiene que estar en algun
-        `cubre` y cada `cubre` de ese repo tiene que existir.
+        `cubre`, cada `cubre` de ese repo tiene que existir y `existe` tiene que cuadrar con ellas.
+
+    La web publica lo que devuelve esta funcion: lo que no pueda salir ahi se comprueba en otro
+    modulo (credenciales.py).
     """
     if not isinstance(m, dict):
         return ["el manifiesto no es un mapa YAML"]
@@ -140,15 +143,35 @@ def validar(m: dict, issues: list[dict] | None = None, locales: dict[str, set[st
             errores.append(f"{nombre}: tipo {a.get('tipo')}")
 
     if issues is not None:
-        errores += _validar_issues(m, issues)
+        errores += validar_issues(m, issues)
     for repo, encontradas in (locales or {}).items():
         sin_nodo, sin_pieza = comparar(m, repo, encontradas)
         errores += [f"pieza sin nodo: {p} (declarala en el cubre de su nodo)" for p in sorted(sin_nodo)]
         errores += [f"cubre sin pieza: {p} (no existe en el repo)" for p in sorted(sin_pieza)]
+    errores += comparar_existe(m, locales or {})
     return errores
 
 
-def _validar_issues(m: dict, issues: list[dict]) -> list[str]:
+def comparar_existe(m: dict, piezas_por_repo: dict[str, set[str]]) -> list[str]:
+    """Nodos cuyo `existe` no cuadra con sus piezas: todas en su repo y `existe: false`, o ninguna y `existe: true`.
+
+    Solo mira un nodo si se han leido todos los repos de su `cubre`: con una parte no se sabe. Unas
+    piezas si y otras no tampoco decide nada; de las que faltan ya avisa `comparar`.
+    """
+    errores = []
+    for n in m["nodos"]:
+        cubre = [c for c in n.get("cubre") or [] if isinstance(c, str)] if isinstance(n.get("cubre"), list) else []
+        if not cubre or any(c.split(":", 1)[0] not in piezas_por_repo for c in cubre):
+            continue
+        presentes = [c in piezas_por_repo[c.split(":", 1)[0]] for c in cubre]
+        if all(presentes) and n.get("existe") is False:
+            errores.append(f"{n.get('id')}: existe es false y todas sus piezas estan en el repo")
+        elif not any(presentes) and n.get("existe") is True:
+            errores.append(f"{n.get('id')}: existe es true y ninguna de sus piezas esta en el repo")
+    return errores
+
+
+def validar_issues(m: dict, issues: list[dict]) -> list[str]:
     errores = []
     enlazadas = {n["issue"] for n in m["nodos"] if isinstance(n.get("issue"), int)}
     enlazadas |= {x for n in m["nodos"] for x in (n.get("mejoras") or []) if isinstance(x, int)}
