@@ -12,3 +12,11 @@ skills/       @guillem-olalla
 .agents/      @guillem-olalla
 hooks/        @guillem-olalla
 git-hooks/    @guillem-olalla
+
+# Propias de este repo (2026-12-22): el código del validador y de la web, que usan los checks de otro repo,
+# y cómo se construye y se instala.
+/atlas/                @guillem-olalla
+/deploy/               @guillem-olalla
+/Dockerfile            @guillem-olalla
+/requirements.txt      @guillem-olalla
+/requirements-dev.txt  @guillem-olalla
