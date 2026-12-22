@@ -1,1 +1,2 @@
 Archivo de prueba del check de issue y trailers. Este PR se cierra sin fusionar.
+Segundo commit, sin trailers a propósito.
