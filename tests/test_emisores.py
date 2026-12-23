@@ -99,6 +99,10 @@ def test_vacio_no_deja_pasar_a_nadie():
     assert interpretar("\n# nada\n") == []
 
 
+def test_las_lineas_acaban_en_un_salto_y_en_nada_mas():
+    assert interpretar("# uno\u2028dos\x0btres\n") == []
+
+
 def test_el_ritmo_es_de_cada_emisor_y_se_recupera_con_el_tiempo():
     reloj = Reloj()
     r = Ritmo(reloj.segundos, ritmo=2, rafaga=3)

@@ -21,7 +21,7 @@ el evento entero: nada se recorta ni se corrige, porque recortar esconde el fall
 Lo que no se sabe se omite: null se rechaza, y un cero quiere decir cero.
 
 Los ids no son texto libre: minusculas, guiones, cinco partes como mucho y ninguna parte larga que
-mezcle letras y cifras, que es la forma de una clave. Lo que esta forma no puede distinguir es una
+mezcle letras y cifras, que es la forma de una clave. Solo caben hasta tres cifras delante de una palabra. Lo que esta forma no puede distinguir es una
 frase corta escrita a proposito como un id: por eso `origen` sale ademas de una lista cerrada por emisor.
 
 Los errores dicen el motivo y, si el campo es de la lista, cual. Nunca el valor ni el nombre de un
@@ -55,7 +55,7 @@ ENTEROS = {
 }
 COSTE_MAX = 1000
 
-_PARTE = r"(?:[a-z]{1,16}|[a-z0-9]{1,6})"
+_PARTE = r"(?:[0-9]{0,3}[a-z]{1,16}|[a-z0-9]{1,6})"  # deploy/recolector.sh lleva la misma regla
 _ID = rf"(?=[0-9]{{0,3}}[a-z]){_PARTE}(?:-{_PARTE}){{0,4}}"
 _FAMILIAS = (
     "claude|gpt|o[1-9]|gemini|gemma|llama|mistral|mixtral|codestral|devstral|magistral|ministral|qwen|deepseek|kimi|glm|grok|"

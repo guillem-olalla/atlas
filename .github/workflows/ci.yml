@@ -127,5 +127,8 @@ jobs:
           encender --tmpfs /datos:size=1m,uid=65532,gid=65532
           python3 tests/carga_imagen.py llenar /tmp/recolector | tee -a "$GITHUB_STEP_SUMMARY"
           curl -s http://127.0.0.1:8790/ | grep -q "<title>Atlas</title>"
+      - name: Alta, rotacion y baja de un emisor con recolector.sh, sin reiniciar
+        shell: bash
+        run: sudo bash tests/emisores_imagen.sh atlas:ci | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: docker logs atlas 2>&1 | tail -20 || true

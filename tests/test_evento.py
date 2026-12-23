@@ -25,6 +25,12 @@ CONTENIDO = [
     "sk-ant-api03-AbCdEf0123456789AbCdEf0123456789",
     "ghp_0123456789abcdefghijABCDEFGHIJ012345",
     "0123456789abcdef0123456789abcdef01234567",
+    "sk-ant-api03-abcdef0123456789",
+    "ghp-0123456789abcdefghij",
+    "akia0123456789abcdef",
+    "4f9a2b7c1d8e",
+    "1234palabras",
+    "12palabras3",
     "a8f5f167f44f4964e6c998dee827110c",
     "clave-a8f5f167f44f4964e6c998dee827110c",
     "600-111-222",
@@ -83,6 +89,13 @@ def test_ningun_campo_admite_contenido(campo, valor):
     r = rechazo({**base, campo: valor})
     assert r.campo == campo
     assert r.motivo == "valor no permitido"
+
+
+@pytest.mark.parametrize("ident", ["7mares", "3cerditos", "7mares-cuentas", "tienda-24horas", "101dalmatas-web", "k8s", "7m"])
+def test_un_id_puede_llevar_cifras_delante_de_una_palabra(ident):
+    for campo in ("origen", "destino", "agente", "regla_router"):
+        assert validar(crudo(evento(**{campo: ident})), INICIO)[campo] == ident
+    assert validar(crudo(evento(tipo="despliegue", despliegue=ident + "@1a2b3c4")), INICIO)
 
 
 @pytest.mark.parametrize("campo", sorted(ENTEROS))

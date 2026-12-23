@@ -67,4 +67,6 @@ El mismo servicio puede recibir lo que va pasando y enseñarlo en vivo. **Viene 
 
 **Encenderlo.** Con el Atlas ya desplegado, `sudo bash deploy/recolector.sh EMISOR origen-1,origen-2` da de alta un emisor y deja su token en un archivo, sin enseñarlo. La primera vez crea también la carpeta de datos e instala `compose.recolector.yaml`; hace falta un `desplegar.sh` después. Para apagarlo se quita `/srv/atlas/compose.recolector.yaml` y se vuelve a desplegar.
 
+**Retirar o cambiar un token.** `sudo bash deploy/recolector.sh --quitar EMISOR` lo da de baja y borra su token; `--rotar EMISOR` le da uno nuevo con los mismos orígenes. Las dos valen al momento, sin reiniciar, y la orden comprueba que el contenedor en marcha ya lo ve. El archivo de emisores no se edita a mano: `sed -i` y casi todos los editores lo cambian por otro, y el contenedor seguiría con el viejo, con el token retirado todavía válido.
+
 **Variables:** `ATLAS_EMISORES_FILE` lo enciende, `ATLAS_DATOS` es la carpeta de la base (`/datos`) y `ATLAS_MODELOS` suma nombres de modelo que la lista de `atlas/evento.py` no conoce, separados por comas.

@@ -7,7 +7,8 @@ El archivo es un secreto (ATLAS_EMISORES_FILE), con una linea por emisor:
 
 - En memoria solo queda el SHA-256 de cada token. Se compara en tiempo constante y con todos los
   emisores, para que el tiempo no diga ni si se parece ni cual es.
-- El archivo se vuelve a leer cuando cambia: dar de alta, rotar o quitar un emisor no exige reiniciar.
+- El archivo se vuelve a leer cuando cambia: dar de alta, rotar o quitar un emisor no exige reiniciar. Lo
+  hace deploy/recolector.sh, que revisa el archivo con estas mismas reglas antes de escribirlo.
 - Un archivo que no se entiende cierra la puerta a todos (503), en vez de seguir con los tokens viejos.
 - Un error dice el numero de linea, nunca su contenido.
 """
@@ -45,7 +46,7 @@ def resumir(token: bytes) -> bytes:
 
 def interpretar(texto: str) -> list[Emisor]:
     salida: list[Emisor] = []
-    for n, linea in enumerate(texto.splitlines(), 1):
+    for n, linea in enumerate(texto.split("\n"), 1):
         if not linea.strip() or linea.lstrip().startswith("#"):
             continue
         partes = linea.split()
