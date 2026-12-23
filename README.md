@@ -67,6 +67,8 @@ El mismo servicio puede recibir lo que va pasando y enseñarlo en vivo. **Viene 
 
 **Encenderlo.** Con el Atlas ya desplegado, `sudo bash deploy/recolector.sh EMISOR origen-1,origen-2` da de alta un emisor y deja su token en un archivo, sin enseñarlo. La primera vez crea también la carpeta de datos e instala `compose.recolector.yaml`; hace falta un `desplegar.sh` después. Para apagarlo se quita `/srv/atlas/compose.recolector.yaml` y se vuelve a desplegar.
 
+**Retirar o cambiar un token.** `sudo bash deploy/recolector.sh --quitar EMISOR` lo da de baja y borra su token; `--rotar EMISOR` le da uno nuevo con los mismos orígenes. Las dos valen al momento, sin reiniciar, y la orden comprueba que el contenedor en marcha ya lo ve. El archivo de emisores no se edita a mano: `sed -i` y casi todos los editores lo cambian por otro, y el contenedor seguiría con el viejo, con el token retirado todavía válido.
+
 **En la web.** Con el recolector encendido, la pieza que hace algo y su conexión se iluminan durante 8 segundos, con el modelo y el coste estimado, y un panel cuenta la actividad, el coste por modelo y qué regla del router eligió. Lo que no se sabe sale como «sin datos», nunca como cero. Una pieza que no está en el manifiesto aparece en la columna «Faltan por declarar». Si el flujo se corta, el mapa sigue, lo dice y se reconecta solo desde el último evento visto. Con «reducir movimiento» se ilumina igual, sin animación.
 
 | Escritorio | iPhone |

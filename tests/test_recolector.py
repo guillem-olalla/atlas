@@ -283,6 +283,34 @@ def test_el_latido_llega_a_quien_no_recibe_nada_y_no_corta_a_quien_lee(tmp_path)
     assert LATIDO <= 20  # la web da el flujo por perdido a los 45 segundos sin nada
 
 
+def test_un_cliente_sin_actividad_no_vuelve_a_leer_la_base_hasta_el_siguiente_aviso(tmp_path):
+    async def prueba(app, r):
+        lecturas = []
+
+        async def desde(cursor, cuantos):
+            lecturas.append(cursor)
+            await asyncio.sleep(0)  # cede el turno: si alguien leyera sin parar, se veria en la cuenta y no como un cuelgue
+            return []
+
+        async def vueltas():
+            for _ in range(100):
+                await asyncio.sleep(0)
+
+        r.almacen.desde = desde
+        async with Flujo(app) as f:
+            await vueltas()
+            assert len(lecturas) == 1
+            await r.tic()  # un latido avisa una vez, y solo una
+            await vueltas()
+            assert len(lecturas) == 2
+            assert (await mandar(app, evento()))[0] == 201
+            await vueltas()
+            assert len(lecturas) == 3
+            assert not f.fin
+
+    en_marcha(tmp_path, prueba)
+
+
 def test_un_apagado_corta_los_flujos(tmp_path):
     async def todo():
         app, r = montar(tmp_path)
