@@ -77,5 +77,55 @@ jobs:
           curl -s http://127.0.0.1:8790/ | grep -q "<title>Atlas</title>"
           docker stats --no-stream --format 'memoria {{.MemUsage}}' atlas | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(docker exec atlas id -u)" != "0"
+          # Sin configurar no hay recolector: las rutas no existen (el 405 es de la web, que solo sirve GET).
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8790/evento)" = "405"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/estado)" = "404"
+      - if: always()
+        run: docker logs atlas 2>&1 | tail -20 || true
+      - name: Recolector encendido, con 50 emisores a la vez y 128 MB
+        shell: bash  # con pipefail: sin el, un fallo antes de «| tee» no se veria
+        run: |
+          mkdir -p /tmp/recolector/datos
+          python3 tests/carga_imagen.py preparar /tmp/recolector
+          sudo chown 65532:65532 /tmp/recolector/datos
+          encender() {
+            docker rm -f atlas > /dev/null
+            docker run -d --name atlas --read-only --tmpfs /tmp:size=16m --cap-drop ALL \
+              --security-opt no-new-privileges:true --memory 128m --memory-swap 128m --pids-limit 64 \
+              -e ATLAS_REPO=ejemplo/datos -e ATLAS_MANIFIESTO=harness.yaml \
+              -e ATLAS_TOKEN_FILE=/run/secrets/github_token -e ATLAS_EMISORES_FILE=/run/secrets/atlas_emisores \
+              -v /tmp/atlas/token:/run/secrets/github_token:ro \
+              -v /tmp/recolector/emisores:/run/secrets/atlas_emisores:ro \
+              "$@" -p 127.0.0.1:8790:8790 atlas:ci > /dev/null
+            for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8790/salud && break; sleep 1; done
+          }
+          guardados() { curl -s http://127.0.0.1:8790/estado | python3 -c 'import json, sys; print(json.load(sys.stdin)["eventos"])'; }
+
+          encender -v /tmp/recolector/datos:/datos
+          python3 tests/carga_imagen.py cargar /tmp/recolector | tee -a "$GITHUB_STEP_SUMMARY"
+          docker exec atlas awk '/VmHWM/ {printf "memoria del proceso, pico: %.0f MB de 128\n", $2 / 1024}' /proc/1/status | tee -a "$GITHUB_STEP_SUMMARY"
+          docker exec atlas awk '{printf "memoria del contenedor, pico con cache de disco: %.0f MB de 128\n", $1 / 1048576}' /sys/fs/cgroup/memory.peak | tee -a "$GITHUB_STEP_SUMMARY"
+          docker exec atlas awk '$1 == "oom_kill" {exit $2 != 0}' /sys/fs/cgroup/memory.events
+          if docker exec atlas touch /app/no-se-puede 2> /dev/null; then echo "el contenedor deja escribir fuera de /datos"; exit 1; fi
+
+          # Se apaga bien con un flujo abierto, y los eventos siguen ahi en el contenedor siguiente.
+          curl -sN http://127.0.0.1:8790/flujo > /dev/null &
+          sleep 1
+          docker stop -t 9 atlas > /dev/null
+          test "$(docker inspect -f '{{.State.ExitCode}}' atlas)" = "0"
+          encender -v /tmp/recolector/datos:/datos
+          test "$(guardados)" = "5000"
+
+          # Una base danada se aparta sin borrarla, y el servicio arranca con otra.
+          docker stop atlas > /dev/null
+          sudo sh -c 'head -c 100000 /dev/urandom > /tmp/recolector/datos/eventos.db'
+          encender -v /tmp/recolector/datos:/datos
+          test "$(guardados)" = "0"
+          sudo test -f /tmp/recolector/datos/eventos.db.apartada
+
+          # Con el volumen lleno no se guarda, y lo demas sigue igual.
+          encender --tmpfs /datos:size=1m,uid=65532,gid=65532
+          python3 tests/carga_imagen.py llenar /tmp/recolector | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -s http://127.0.0.1:8790/ | grep -q "<title>Atlas</title>"
       - if: always()
         run: docker logs atlas 2>&1 | tail -20 || true

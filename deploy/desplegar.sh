@@ -28,12 +28,18 @@ TOKEN="$DIR/secrets/github_token"
 [[ "$(stat -c '%s' "$TOKEN")" -gt 20 ]] || { echo "$TOKEN parece vacio" >&2; exit 2; }
 [[ -w "$ESTADO" ]] || { echo "$ESTADO no es escribible por $(id -un)" >&2; exit 2; }
 
+# El recolector de eventos solo entra si deploy/recolector.sh lo ha instalado.
+COMPOSE=(-f "$DIR/compose.yaml")
+if [[ -f "$DIR/compose.recolector.yaml" ]]; then
+  COMPOSE+=(-f "$DIR/compose.recolector.yaml")
+fi
+
 ATLAS_UID="$(id -u atlas)"
 ATLAS_GID="$(getent group atlas | cut -d: -f3)"
 export ATLAS_UID ATLAS_GID
 
 arrancar() {
-  ATLAS_IMAGEN="$1" docker compose --project-directory "$DIR" -f "$DIR/compose.yaml" up -d --remove-orphans
+  ATLAS_IMAGEN="$1" docker compose --project-directory "$DIR" "${COMPOSE[@]}" up -d --remove-orphans
 }
 
 esperar_sano() {

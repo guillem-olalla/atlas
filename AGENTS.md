@@ -19,7 +19,9 @@ Mapa vivo de un harness de agentes: lee un manifiesto YAML y las issues de un re
 - **Datos reales:** ni el manifiesto real, ni issues, ni nombres de repos privados, ni de credenciales, ni IPs. Un ejemplo nuevo usa nombres genéricos.
 - **Las credenciales no salen en la web ni en el catálogo.** La web publica los errores de `manifiesto.validar`, así que los de credenciales van en `credenciales.validar`, aparte (`tests/test_credenciales.py`).
 - **El ruleset de `main`** (PR y los cuatro checks obligatorios) lo administra el dueño del repo.
-- **El aislamiento del contenedor:** sin root, de solo lectura, 128 MB, `127.0.0.1:8790` y publicado solo en la red privada con `tailscale serve`, nunca con Funnel. El token va como secreto de Compose, nunca en la línea de órdenes.
+- **La lista blanca de los eventos** (`atlas/evento.py`): qué campos y qué valores caben lo decide el dueño en el repo de datos. Un campo o un valor nuevo entra con su caso en `tests/test_evento.py`, y nunca uno donde quepa texto libre.
+- **El recolector, apagado por defecto:** sin `ATLAS_EMISORES_FILE`, el servicio responde igual que sin él.
+- **El aislamiento del contenedor:** sin root, de solo lectura (con el recolector solo escribe en `/datos`), 128 MB, `127.0.0.1:8790` y publicado solo en la red privada con `tailscale serve`, nunca con Funnel. El token va como secreto de Compose, nunca en la línea de órdenes.
 - **El despliegue** es solo por digest (`deploy/desplegar.sh` con el digest que deja `publicar.yml`), y lo hace una persona en el servidor.
 
 ## Skills

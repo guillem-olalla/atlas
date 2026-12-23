@@ -32,7 +32,7 @@ La sección `credenciales` del manifiesto declara cada clave con su nombre, dón
 
 Nada se instala ni se construye en el portátil: `npm ci`, los tests y el build corren en GitHub Actions (`ci.yml`). El `package-lock.json` se genera con el workflow `lockfile` y se sube en un PR.
 
-- `ci.yml`: `python` (pytest), `web` (vitest y build) e `imagen` (build de Docker y arranque sin root, de solo lectura y con 128 MB). Los tres son obligatorios en `main`.
+- `ci.yml`: `python` (pytest), `web` (vitest y build) e `imagen` (build de Docker y arranque sin root, de solo lectura y con 128 MB; después, el recolector con 50 emisores a la vez, `tests/carga_imagen.py`, y las cifras en el resumen del job). Los tres son obligatorios en `main`.
 - `publicar.yml`: en cada push a `main`, publica la imagen en GHCR y deja su digest en el resumen del job.
 
 ## Despliegue
@@ -43,6 +43,28 @@ Solo por digest, con `deploy/desplegar.sh`, en un contenedor sin root, de solo l
 2. Una persona rellena el token sin que pase por la línea de comandos: `sudo sh -c 'cat > /srv/atlas/secrets/github_token'`, pega, Intro y Ctrl-D.
 3. Cada versión, sin sudo, desde un usuario del grupo docker: `/srv/atlas/desplegar.sh ghcr.io/DUENO/atlas@sha256:…`, con el digest que deja `publicar.yml`.
 
-## v2
+## Recolector de eventos
 
-Este mismo servicio suma el recolector de eventos: `POST /evento` con token por emisor, `GET /flujo` por SSE y `GET /estado`, con SQLite y 30 días de retención. La web añade una suscripción al flujo.
+El mismo servicio puede recibir lo que va pasando y enseñarlo en vivo. **Viene apagado:** sin `ATLAS_EMISORES_FILE` no hay rutas nuevas ni base de datos, y todo responde como antes (`test_sin_configurar_todo_responde_igual_que_antes`).
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /evento` | Guarda un evento. `Authorization: Bearer <token del emisor>`. 201 si es nuevo y 200 si ya estaba. |
+| `GET /flujo` | Los eventos según llegan, por SSE. Al reconectar sigue donde estaba (`Last-Event-ID` o `?desde=ID`). |
+| `GET /estado` | El resumen de las últimas `?horas=` (24; hasta 720): coste por modelo, reglas del router, piezas y emisores. |
+
+**Qué cabe en un evento.** Solo los 16 campos de `atlas/evento.py`, y cada uno con sus valores: listas cerradas, números con tope o identificadores cortos. Un campo de más o un valor que no encaja rechaza el evento entero, y la respuesta no repite lo que se mandó. Lo que no se sabe se omite; un cero quiere decir cero.
+
+```json
+{"ts": "2026-01-01T10:00:00.123Z", "origen": "agente-x", "destino": "servicio-y", "tipo": "llamada", "resultado": "ok", "latencia_ms": 84}
+```
+
+**Quién puede mandar.** El archivo de emisores es un secreto, con una línea por emisor: nombre, token y los orígenes en cuyo nombre puede hablar. Se vuelve a leer cuando cambia. Un archivo mal escrito cierra la puerta a todos.
+
+**Repetir un envío no lo duplica.** La identidad de un evento es el SHA-256 del emisor y del propio evento, así que no hace falta un campo más. A cambio, `ts` lleva milésimas como mínimo (mejor, millonésimas): dos eventos iguales hasta en eso son el mismo.
+
+**Los fallos no llegan al mapa.** Con el disco lleno, sin permisos o con la base dañada, `/evento` da 503 y lo demás sigue. Una base dañada se aparta como `eventos.db.apartada`, sin borrarla, y se empieza otra. Los eventos se borran a los 30 días o al pasar de un millón.
+
+**Encenderlo.** Con el Atlas ya desplegado, `sudo bash deploy/recolector.sh EMISOR origen-1,origen-2` da de alta un emisor y deja su token en un archivo, sin enseñarlo. La primera vez crea también la carpeta de datos e instala `compose.recolector.yaml`; hace falta un `desplegar.sh` después. Para apagarlo se quita `/srv/atlas/compose.recolector.yaml` y se vuelve a desplegar.
+
+**Variables:** `ATLAS_EMISORES_FILE` lo enciende, `ATLAS_DATOS` es la carpeta de la base (`/datos`) y `ATLAS_MODELOS` suma nombres de modelo que la lista de `atlas/evento.py` no conoce, separados por comas.
