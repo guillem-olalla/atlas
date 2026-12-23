@@ -6,6 +6,10 @@
   --desconocido: #ef6c00;
   --fondo: #fafafa;
   --borde: #d0d0d0;
+  /* Violeta: esta pasando ahora. No lo usa ningun estado, ni la seleccion. */
+  --ahora: #6a35c9;
+  --ahora-suave: #f1ebfc;
+  --barra: #56657a;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: #1f1f1f;
@@ -192,19 +196,19 @@ main {
   font-size: 16px;
 }
 
-.detalle dl div {
+.detalle > dl > div {
   display: flex;
   gap: 8px;
   margin: 3px 0;
 }
 
-.detalle dt {
+.detalle > dl dt {
   width: 74px;
   flex: none;
   color: #666;
 }
 
-.detalle dd {
+.detalle > dl dd {
   margin: 0;
   word-break: break-word;
 }
@@ -236,4 +240,301 @@ main {
 .cargando {
   padding: 40px;
   font-size: 16px;
+}
+
+/* ---------- en directo ---------- */
+
+.pieza.encendida {
+  border-color: var(--ahora);
+  background: var(--ahora-suave);
+  /* --zoom la pone el componente Zoom de App.tsx. */
+  box-shadow: 0 0 0 calc(4px / var(--zoom, 1)) var(--ahora);
+}
+
+.arista-encendida path.react-flow__edge-path {
+  stroke: var(--ahora);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 9 6;
+  animation: circula 0.7s linear 4;
+}
+
+.arista-sin-declarar path.react-flow__edge-path {
+  stroke-dasharray: 2 5;
+}
+
+@keyframes circula {
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+
+.etiqueta {
+  display: flex;
+  flex-direction: column;
+  max-width: 250px;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: var(--ahora);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.directo {
+  width: 340px;
+  overflow-y: auto;
+  padding: 0 16px 24px;
+  border-left: 1px solid var(--borde);
+  background: #fff;
+  line-height: 1.4;
+}
+
+.directo h2 {
+  margin: 22px 0 6px;
+  font-size: 16px;
+}
+
+.directo p {
+  margin: 0 0 8px;
+}
+
+.conexion {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -16px !important;
+  padding: 10px 16px;
+  background: var(--ahora-suave);
+  color: #3d1c7d;
+  font-weight: 600;
+}
+
+.conexion-cortado {
+  background: #fff3e0;
+  color: #7a3c00;
+}
+
+.conexion-conectando {
+  background: #f0f0f0;
+  color: #444;
+}
+
+.directo-aviso {
+  margin: 10px 0 0 !important;
+  color: #b71c1c;
+  font-weight: 600;
+}
+
+.vacio {
+  color: #595959;
+}
+
+.sucesos,
+.gastos,
+.faltan {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.suceso {
+  padding: 9px 0;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.suceso-frase {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.suceso-mal .suceso-frase strong {
+  color: #b71c1c;
+}
+
+.suceso-gasto {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
+  gap: 0 10px;
+  margin: 5px 0;
+}
+
+.suceso-gasto dt {
+  color: #595959;
+  font-size: 12px;
+}
+
+.suceso-gasto dd {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.suceso-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: #595959;
+  font-size: 12px;
+}
+
+.gasto {
+  padding: 8px 0;
+}
+
+.gasto-cabeza {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gasto-modelo {
+  overflow-wrap: anywhere;
+}
+
+.gasto-valor {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gasto-valor.vacio {
+  font-weight: 400;
+}
+
+.gasto-carril {
+  height: 8px;
+  margin: 4px 0;
+}
+
+.gasto-barra {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--barra);
+}
+
+.reglas {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.reglas th,
+.reglas td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid #e6e6e6;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.reglas th {
+  color: #595959;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.reglas th:last-child,
+.reglas td:last-child {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.faltan li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.abrir-filtros {
+  display: none;
+}
+
+/* ---------- movil ---------- */
+/* Todo cuelga de .con-directo: sin recolector, la web se queda como estaba. */
+
+@media (max-width: 760px) {
+  .con-directo {
+    height: 100dvh;
+  }
+
+  .con-directo header {
+    gap: 4px 10px;
+    padding: 8px 12px;
+  }
+
+  .con-directo .abrir-filtros {
+    display: block;
+    order: 1;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 0 14px;
+  }
+
+  .con-directo header h1 {
+    order: 0;
+  }
+
+  .con-directo header .cuenta,
+  .con-directo header .sello {
+    order: 2;
+    width: 100%;
+    margin: 0;
+  }
+
+  .con-directo main {
+    position: relative;
+    flex-direction: column;
+  }
+
+  .con-directo .filtros {
+    display: none;
+  }
+
+  .con-directo .filtros.abiertos {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: block;
+    width: auto;
+    border: none;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .con-directo .filtros label {
+    padding: 6px 0;
+  }
+
+  /* Con menos de 16 px, Safari amplia la pagina al tocar un campo. */
+  .con-directo .filtros select,
+  .con-directo .filtros input[type="number"] {
+    font-size: 16px;
+  }
+
+  .con-directo .lienzo {
+    flex: 0 0 42%;
+  }
+
+  .con-directo .directo,
+  .con-directo .detalle {
+    flex: 1;
+    width: auto;
+    min-height: 0;
+    border-left: none;
+    border-top: 1px solid var(--borde);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .con-directo .react-flow__minimap {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arista-encendida path.react-flow__edge-path {
+    animation: none;
+  }
 }

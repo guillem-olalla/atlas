@@ -1,5 +1,5 @@
-import { Background, Controls, Handle, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { Background, Controls, Handle, MiniMap, NodeToolbar, Position, ReactFlow, useStore, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { ALTO, ANCHO, disponer, type Disposicion } from "./disposicion";
 import {
   alternar,
@@ -17,26 +17,72 @@ import {
   type Mapa,
   type Nodo,
 } from "./modelo";
+import { Panel, Suceso } from "./Panel";
+import { useEnVivo } from "./useEnVivo";
+import { claveArista, conexionesSinDeclarar, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Evento, type Luces } from "./vivo";
 
 const REFRESCO_MS = 60_000;
 const RELOJ_MS = 30_000;
+const RELOJ_VIVO_MS = 5_000; // con el directo, «hace 12 s» tiene que moverse
+const MEDIA_ETIQUETA = 125; // px: a menos de esto del borde, la etiqueta centrada se saldria del mapa
+const ALTO_ETIQUETA = 75;
+const APAGADAS: Luces = { piezas: new Map(), conexiones: new Map(), ultima: null, apagado: null };
+
+// Las piezas leen aqui si estan encendidas: asi un evento no rehace los nodos del mapa.
+const ContextoLuces = createContext<Luces>(APAGADAS);
 
 type DatosPieza = { nodo: Nodo; elegido: boolean };
 type DatosCarril = { nombre: string; ancho: number; alto: number };
 
-function Pieza({ data }: NodeProps<Node<DatosPieza>>) {
+function Pieza({ data, positionAbsoluteX: x, positionAbsoluteY: y }: NodeProps<Node<DatosPieza>>) {
   const n = data.nodo;
+  const { piezas, ultima } = useContext(ContextoLuces);
+  const evento = piezas.get(n.id);
+  // Quien usa el modelo dice con cual y cuanto; quien solo recibe la llamada se enciende y ya esta.
+  const g = evento?.origen === n.id ? gasto(evento) : null;
   return (
-    <div className={`pieza estado-${n.estado}${data.elegido ? " elegida" : ""}`} title={`${n.id}: ${NOMBRE_ESTADO[n.estado]}`}>
+    <div className={`pieza estado-${n.estado}${data.elegido ? " elegida" : ""}${evento ? " encendida" : ""}`} title={`${n.id}: ${NOMBRE_ESTADO[n.estado]}`}>
+      {evento && <Etiqueta evento={evento} nombre={n.nombre} visible={ultima === n.id} x={x} y={y} />}
       <Handle type="target" position={Position.Left} />
       <div className="pieza-nombre">{n.nombre}</div>
       <div className="pieza-meta">
-        {n.tipo} · {n.fase} · {NOMBRE_ESTADO[n.estado]}
-        {(n.marcas ?? []).includes("personal") ? " · personal" : ""}
+        {g ? `${g.modelo} · ${costeSuelto(g.coste, "est.")}` : `${n.tipo} · ${n.fase} · ${NOMBRE_ESTADO[n.estado]}`}
+        {!g && (n.marcas ?? []).includes("personal") ? " · personal" : ""}
       </div>
       <Handle type="source" position={Position.Right} />
     </div>
   );
+}
+
+/** NodeToolbar no cambia de tamano con el zoom: se lee igual con el mapa entero en un movil. Cerca de un borde se aparta de el. */
+function Etiqueta({ evento, nombre, visible, x, y }: { evento: Evento; nombre: string; visible: boolean; x: number; y: number }) {
+  const alineada = useStore(({ transform: [tx, , zoom], width }) => {
+    const centro = (x + ANCHO / 2) * zoom + tx;
+    return centro < MEDIA_ETIQUETA ? "start" : centro > width - MEDIA_ETIQUETA ? "end" : "center";
+  });
+  const arriba = useStore(({ transform: [, ty, zoom] }) => y * zoom + ty > ALTO_ETIQUETA);
+  const g = gasto(evento);
+  return (
+    <NodeToolbar isVisible={visible} position={arriba ? Position.Top : Position.Bottom} align={alineada} offset={6} className="etiqueta">
+      <strong>{nombre}</strong>
+      {g && (
+        <>
+          <span>
+            {g.modelo} con {g.motor}
+          </span>
+          <span>{costeSuelto(g.coste)}</span>
+        </>
+      )}
+    </NodeToolbar>
+  );
+}
+
+/** Deja el zoom en --zoom, para que el halo de una pieza encendida mida lo mismo con el mapa lejos o cerca. */
+function Zoom() {
+  const zoom = useStore((s) => s.transform[2]);
+  const lienzo = useStore((s) => s.domNode);
+  useEffect(() => lienzo?.style.setProperty("--zoom", String(zoom)), [lienzo, zoom]);
+  return null;
 }
 
 function CarrilVista({ data }: NodeProps<Node<DatosCarril>>) {
@@ -70,12 +116,13 @@ function Casillas({ titulo, valores, nombres, seleccion, cambiar }: {
 }
 
 export function App() {
-  const [mapa, setMapa] = useState<Mapa | null>(null);
+  const [leido, setLeido] = useState<Mapa | null>(null);
+  const [verFiltros, setVerFiltros] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [filtros, setFiltros] = useState<Filtros | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
   const [ahora, setAhora] = useState(() => new Date());
-  const [disposicion, setDisposicion] = useState<Disposicion | null>(null);
+  const [disposicion, setDisposicion] = useState<(Disposicion & { clave: string }) | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -85,7 +132,7 @@ export function App() {
         const datos = await r.json();
         if (!r.ok) throw new Error(datos.error ?? `HTTP ${r.status}`);
         if (!vivo) return;
-        setMapa(datos as Mapa);
+        setLeido(datos as Mapa);
         setErrorCarga(null);
         setFiltros((f) => f ?? filtrosIniciales((datos as Mapa).fases));
       } catch (e) {
@@ -94,13 +141,31 @@ export function App() {
     }
     cargar();
     const t1 = setInterval(cargar, REFRESCO_MS);
-    const t2 = setInterval(() => setAhora(new Date()), RELOJ_MS);
     return () => {
       vivo = false;
       clearInterval(t1);
-      clearInterval(t2);
     };
   }, []);
+
+  const enVivo = useEnVivo(leido?.en_vivo === true);
+  const hayVivo = enVivo !== null;
+  const vistos = enVivo?.vistos;
+  const encendidas = useMemo(() => (vistos ? luces(vistos, Math.max(ahora.getTime(), vistos[0]?.luz ?? 0)) : APAGADAS), [vistos, ahora]);
+  // Una cadena, para que el mapa solo se rehaga cuando cambia la lista y no con cada evento.
+  const claveFaltan = leido && enVivo ? sinDeclarar(leido, enVivo.resumen, enVivo.vistos).join(",") : "";
+  const faltan = useMemo(() => (claveFaltan ? claveFaltan.split(",") : []), [claveFaltan]);
+  const mapa = useMemo(() => leido && conSinDeclarar(leido, faltan), [leido, faltan]);
+
+  useEffect(() => {
+    const t = setInterval(() => setAhora(new Date()), hayVivo ? RELOJ_VIVO_MS : RELOJ_MS);
+    return () => clearInterval(t);
+  }, [hayVivo]);
+
+  useEffect(() => {
+    if (encendidas.apagado === null) return;
+    const t = setTimeout(() => setAhora(new Date()), Math.max(0, encendidas.apagado - Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [encendidas]);
 
   const vista = useMemo(() => (mapa && filtros ? visibles(mapa, filtros) : null), [mapa, filtros]);
   const claveVista = vista ? vista.nodos.map((n) => n.id).join(",") + "|" + vista.aristas.length : "";
@@ -108,7 +173,7 @@ export function App() {
   useEffect(() => {
     if (!mapa || !vista) return;
     let vivo = true;
-    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => vivo && setDisposicion(d));
+    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => vivo && setDisposicion({ ...d, clave: claveVista }));
     return () => {
       vivo = false;
     };
@@ -138,15 +203,21 @@ export function App() {
         width: ANCHO,
         height: ALTO,
       }));
-    const edges: Edge[] = vista.aristas.map((a, i) => ({
+    const declaradas: Edge[] = vista.aristas.map((a, i) => ({
       id: `${a.de}->${a.a}#${i}`,
       source: a.de,
       target: a.a,
       label: elegido && (a.de === elegido || a.a === elegido) ? `${a.tipo}: ${a.protocolo}` : undefined,
-      className: `arista-${a.tipo}${elegido && (a.de === elegido || a.a === elegido) ? " arista-elegida" : ""}`,
+      className: `arista-${a.tipo}${elegido && (a.de === elegido || a.a === elegido) ? " arista-elegida" : ""}${encendidas.conexiones.has(claveArista(a.de, a.a)) ? " arista-encendida" : ""}`,
     }));
-    return { nodes: [...carriles, ...piezas], edges };
-  }, [vista, disposicion, elegido]);
+    const ajenas: Edge[] = conexionesSinDeclarar(vista.aristas, new Set(porId.keys()), encendidas).map((e) => ({
+      id: `sin-declarar:${claveArista(e.origen, e.destino!)}`,
+      source: e.origen,
+      target: e.destino!,
+      className: "arista-encendida arista-sin-declarar",
+    }));
+    return { nodes: [...carriles, ...piezas], edges: [...declaradas, ...ajenas] };
+  }, [vista, disposicion, elegido, encendidas]);
 
   if (!mapa || !filtros || !vista) {
     return <div className="cargando">{errorCarga ? `No se pudo cargar el mapa: ${errorCarga}` : "Cargando el mapa…"}</div>;
@@ -154,6 +225,8 @@ export function App() {
 
   const lista = avisos(mapa, ahora, errorCarga);
   const cuenta = recuento(vista.nodos);
+  const sucesosElegido = (vistos ?? []).filter(({ evento: e }) => e.origen === elegido || e.destino === elegido).slice(0, 5);
+  const nombreDe = (id: string) => mapa.nodos.find((n) => n.id === id)?.nombre ?? id;
   const nodoElegido = mapa.nodos.find((n) => n.id === elegido) ?? null;
   const tipos = [...new Set(mapa.nodos.map((n) => n.tipo))].sort();
   const clientes = [...new Set(mapa.nodos.map((n) => n.cliente ?? SIN_CLIENTE))].sort();
@@ -161,9 +234,14 @@ export function App() {
   const poner = (cambio: Partial<Filtros>) => setFiltros({ ...filtros, ...cambio });
 
   return (
-    <div className="app">
+    <div className={hayVivo ? "app con-directo" : "app"}>
       <header>
         <h1>Atlas</h1>
+        {hayVivo && (
+          <button className="abrir-filtros" aria-expanded={verFiltros} onClick={() => setVerFiltros(!verFiltros)}>
+            {verFiltros ? "Ver el mapa" : "Filtrar"}
+          </button>
+        )}
         <span className="cuenta">
           {vista.nodos.length} de {mapa.nodos.length} piezas ·{" "}
           {ESTADOS.filter((e) => cuenta[e] > 0).map((e) => (
@@ -186,7 +264,7 @@ export function App() {
         </div>
       )}
       <main>
-        <aside className="filtros">
+        <aside className={verFiltros ? "filtros abiertos" : "filtros"}>
           <label>
             Fase hasta{" "}
             <select value={filtros.faseMax} onChange={(e) => poner({ faseMax: e.target.value })}>
@@ -242,22 +320,26 @@ export function App() {
           <button onClick={() => setFiltros(filtrosIniciales(mapa.fases))}>Quitar todos los filtros</button>
         </aside>
         <section className="lienzo">
-          <ReactFlow
-            key={claveVista}
-            nodes={flujo.nodes}
-            edges={flujo.edges}
-            nodeTypes={tiposNodo}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            fitView
-            minZoom={0.05}
-            onNodeClick={(_, n) => n.type === "pieza" && setElegido(n.id)}
-            onPaneClick={() => setElegido(null)}
-          >
-            <Background />
-            <Controls showInteractive={false} />
-            <MiniMap pannable zoomable nodeClassName={(n) => (n.type === "pieza" ? `mini-${(n.data as DatosPieza).nodo.estado}` : "mini-carril")} />
-          </ReactFlow>
+          <ContextoLuces.Provider value={encendidas}>
+            <ReactFlow
+              // En directo aparecen columnas: se encuadra con las piezas ya colocadas. Sin el, como siempre.
+              key={hayVivo ? disposicion?.clave : claveVista}
+              nodes={flujo.nodes}
+              edges={flujo.edges}
+              nodeTypes={tiposNodo}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              fitView
+              minZoom={0.05}
+              onNodeClick={(_, n) => n.type === "pieza" && setElegido(n.id)}
+              onPaneClick={() => setElegido(null)}
+            >
+              <Background />
+              {hayVivo && <Zoom />}
+              <Controls showInteractive={false} />
+              <MiniMap pannable zoomable nodeClassName={(n) => (n.type === "pieza" ? `mini-${(n.data as DatosPieza).nodo.estado}` : "mini-carril")} />
+            </ReactFlow>
+          </ContextoLuces.Provider>
         </section>
         {nodoElegido && (
           <aside className="detalle">
@@ -319,10 +401,25 @@ export function App() {
                   );
                 })}
             </ul>
+            {hayVivo && (
+              <>
+                <h3>Actividad reciente</h3>
+                {sucesosElegido.length === 0 ? (
+                  <p className="vacio">Sin datos: nada entre lo último que ha llegado.</p>
+                ) : (
+                  <ol className="sucesos">
+                    {sucesosElegido.map(({ evento }) => (
+                      <Suceso key={evento.id} evento={evento} nombre={nombreDe} ahora={ahora} />
+                    ))}
+                  </ol>
+                )}
+              </>
+            )}
             <button onClick={() => poner({ aislar: new Set([...filtros.aislar, nodoElegido.id]) })}>Añadir al aislamiento</button>{" "}
             <button onClick={() => poner({ aislar: new Set([nodoElegido.id]) })}>Aislar solo esta</button>
           </aside>
         )}
+        {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} faltan={faltan} ahora={ahora} />}
       </main>
     </div>
   );

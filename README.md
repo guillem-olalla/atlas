@@ -67,4 +67,12 @@ El mismo servicio puede recibir lo que va pasando y enseñarlo en vivo. **Viene 
 
 **Encenderlo.** Con el Atlas ya desplegado, `sudo bash deploy/recolector.sh EMISOR origen-1,origen-2` da de alta un emisor y deja su token en un archivo, sin enseñarlo. La primera vez crea también la carpeta de datos e instala `compose.recolector.yaml`; hace falta un `desplegar.sh` después. Para apagarlo se quita `/srv/atlas/compose.recolector.yaml` y se vuelve a desplegar.
 
+**En la web.** Con el recolector encendido, la pieza que hace algo y su conexión se iluminan durante 8 segundos, con el modelo y el coste estimado, y un panel cuenta la actividad, el coste por modelo y qué regla del router eligió. Lo que no se sabe sale como «sin datos», nunca como cero. Una pieza que no está en el manifiesto aparece en la columna «Faltan por declarar». Si el flujo se corta, el mapa sigue, lo dice y se reconecta solo desde el último evento visto. Con «reducir movimiento» se ilumina igual, sin animación.
+
+| Escritorio | iPhone |
+|---|---|
+| ![El mapa con dos agentes trabajando y el panel de actividad](docs/en-vivo-escritorio.png) | ![Lo mismo en un iPhone, con el panel debajo del mapa](docs/en-vivo-iphone.png) |
+
+Las capturas son con piezas y cifras inventadas.
+
 **Variables:** `ATLAS_EMISORES_FILE` lo enciende, `ATLAS_DATOS` es la carpeta de la base (`/datos`) y `ATLAS_MODELOS` suma nombres de modelo que la lista de `atlas/evento.py` no conoce, separados por comas.

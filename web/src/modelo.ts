@@ -48,6 +48,7 @@ export interface Mapa {
   generado_en: string;
   token_caduca: string | null;
   error: string | null;
+  en_vivo?: true; // el servicio tiene recolector de eventos
 }
 
 export const ESTADOS: Estado[] = ["hecho", "en_curso", "bloqueado", "pendiente", "desconocido"];
