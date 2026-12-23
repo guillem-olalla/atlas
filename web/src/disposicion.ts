@@ -80,6 +80,14 @@ export async function disponer(capas: Capa[], nodos: Nodo[], aristas: Arista[]):
   return { posiciones, carriles: carriles(capas, nodos, posiciones) };
 }
 
+/** El rectangulo del mapa entero, o null si no hay nada pintado. */
+export function contorno(c: Carril[]): { x: number; y: number; width: number; height: number } | null {
+  if (c.length === 0) return null;
+  const x = Math.min(...c.map((k) => k.x));
+  const y = Math.min(...c.map((k) => k.y));
+  return { x, y, width: Math.max(...c.map((k) => k.x + k.ancho)) - x, height: Math.max(...c.map((k) => k.y + k.alto)) - y };
+}
+
 /** Un rectangulo por capa con piezas visibles, de la altura de todo el mapa. */
 export function carriles(capas: Capa[], nodos: Nodo[], posiciones: Posicion[]): Carril[] {
   if (posiciones.length === 0) return [];
