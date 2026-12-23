@@ -10,6 +10,7 @@ IMAGEN="${1:?falta la imagen}"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 SEC=/srv/atlas/secrets
 [[ ! -e /srv/atlas ]] || { echo "ya hay un /srv/atlas: esta prueba es para una maquina de usar y tirar" >&2; exit 1; }
+docker rm -f atlas > /dev/null 2>&1 || true  # el del paso anterior tiene otros emisores, y recolector.sh avisaria
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
