@@ -56,16 +56,16 @@ describe("luces", () => {
     expect([...l.conexiones.keys()]).toEqual(["agente->memoria"]);
     expect(l.apagado).toBe(AHORA + DURA_LUZ_MS);
     const despues = luces(vistos, AHORA + DURA_LUZ_MS);
-    expect([despues.piezas.size, despues.conexiones.size, despues.ultima, despues.apagado]).toEqual([0, 0, null, null]);
+    expect([despues.piezas.size, despues.conexiones.size, despues.encendidos.length, despues.apagado]).toEqual([0, 0, 0, null]);
   });
 
-  it("manda lo ultimo de cada pieza, y la etiqueta es de la ultima que ha hecho algo", () => {
+  it("manda lo ultimo de cada pieza, y lo encendido va de lo mas nuevo a lo mas viejo", () => {
     const antes = evento({ modelo: "claude-a" });
     const luego = evento({ modelo: "claude-b" });
     const otra = evento({ origen: "memoria" });
     const l = luces(sumar([], [antes, luego, otra], AHORA), AHORA);
     expect(l.piezas.get("agente")).toEqual(luego);
-    expect(l.ultima).toBe("memoria");
+    expect(l.encendidos).toEqual([otra, luego, antes]);
   });
 
   it("vuelve a pintar cuando se apaga la primera, no la ultima", () => {

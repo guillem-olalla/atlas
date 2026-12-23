@@ -17,6 +17,7 @@ git-hooks/    @guillem-olalla
 # y cómo se construye y se instala.
 /atlas/                @guillem-olalla
 /deploy/               @guillem-olalla
+/web/                  @guillem-olalla
 /Dockerfile            @guillem-olalla
 /requirements.txt      @guillem-olalla
 /requirements-dev.txt  @guillem-olalla

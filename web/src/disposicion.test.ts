@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { disponer, FILAS } from "./disposicion";
+import { contorno, disponer, FILAS } from "./disposicion";
 import type { Arista, Capa, Nodo } from "./modelo";
 
 const capas: Capa[] = [
@@ -61,5 +61,13 @@ describe("disposicion por carriles", () => {
 
   it("sin piezas no hay carriles", async () => {
     expect(await disponer(capas, [], [])).toEqual({ posiciones: [], carriles: [] });
+    expect(contorno([])).toBeNull();
+  });
+
+  it("el contorno abarca todos los carriles", async () => {
+    const { carriles } = await disponer(capas, [nodo("a", "c1"), nodo("b", "c2"), nodo("c", "c3")], []);
+    const c = contorno(carriles)!;
+    expect([c.x, c.x + c.width]).toEqual([carriles[0].x, carriles[2].x + carriles[2].ancho]);
+    expect([c.y, c.height]).toEqual([carriles[0].y, carriles[0].alto]);
   });
 });

@@ -350,6 +350,37 @@ main {
   overflow-wrap: anywhere;
 }
 
+.nombre {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #b9b9b9;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Las lineas no se pulsan, y React Flow no deja arrastrar el mapa desde encima de una: con muchas piezas, casi en
+   ningun sitio. */
+.con-directo .react-flow__edge {
+  pointer-events: none;
+}
+
+.seguir {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 2px solid var(--ahora);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ahora);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .suceso-mal .suceso-frase strong {
   color: #b71c1c;
 }
@@ -515,7 +546,7 @@ main {
   }
 
   .con-directo .lienzo {
-    flex: 0 0 42%;
+    flex: 0 0 50%;
   }
 
   .con-directo .directo,
@@ -529,6 +560,12 @@ main {
   }
 
   .con-directo .react-flow__minimap {
+    display: none;
+  }
+
+  /* Para acercarse estan los dedos; en un mapa tan bajo, estos dos botones taparian piezas. */
+  .con-directo .react-flow__controls-zoomin,
+  .con-directo .react-flow__controls-zoomout {
     display: none;
   }
 }

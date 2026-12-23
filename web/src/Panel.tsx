@@ -22,13 +22,34 @@ function Conexion({ vivo, ahora }: { vivo: EnVivo; ahora: Date }) {
   );
 }
 
-export function Suceso({ evento, nombre, ahora }: { evento: Evento; nombre: (id: string) => string; ahora: Date }) {
+interface Nombres {
+  cortos: Map<string, string>;
+  completo: (id: string) => string;
+  abrir: (id: string) => void;
+}
+
+/** La frase, con el nombre corto de cada pieza. Al pulsarlo se abre la pieza, que ensena el completo. */
+function Frase({ evento, cortos, completo, abrir }: { evento: Evento } & Nombres) {
+  // Las piezas van marcadas para partir la frase por ellas: un id no puede llevar ese caracter.
+  const trozos = frase(evento, (id) => `\u0001${id}\u0001`).split("\u0001");
+  return trozos.map((t, i) =>
+    i % 2 === 0 ? (
+      t
+    ) : (
+      <button key={i} className="nombre" title={completo(t)} onClick={() => abrir(t)}>
+        {cortos.get(t) ?? t}
+      </button>
+    ),
+  );
+}
+
+export function Suceso({ evento, ahora, ...nombres }: { evento: Evento; ahora: Date } & Nombres) {
   const g = gasto(evento);
   const mal = final(evento);
   return (
     <li className={mal ? "suceso suceso-mal" : "suceso"}>
       <div className="suceso-frase">
-        {frase(evento, nombre)}
+        <Frase evento={evento} {...nombres} />
         {mal && <strong>: {mal}</strong>}
       </div>
       {g && (
@@ -82,10 +103,10 @@ function Gasto({ g, tope }: { g: GastoModelo; tope: number }) {
   );
 }
 
-export function Panel({ vivo, mapa, faltan, ahora }: { vivo: EnVivo; mapa: Mapa; faltan: string[]; ahora: Date }) {
+export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVivo; mapa: Mapa; cortos: Map<string, string>; faltan: string[]; abrir: (id: string) => void; ahora: Date }) {
   const [todos, setTodos] = useState(false);
   const nombres = new Map(mapa.nodos.map((n) => [n.id, n.nombre]));
-  const nombre = (id: string) => nombres.get(id) ?? id;
+  const completo = (id: string) => nombres.get(id) ?? id;
   const r = vivo.resumen;
   const sucesos = todos ? vivo.vistos : vivo.vistos.slice(0, POCOS);
   const tope = Math.max(0, ...(r?.por_modelo ?? []).map((g) => g.coste_estimado ?? 0));
@@ -105,7 +126,7 @@ export function Panel({ vivo, mapa, faltan, ahora }: { vivo: EnVivo; mapa: Mapa;
         ) : (
           <ol className="sucesos">
             {sucesos.map(({ evento }) => (
-              <Suceso key={evento.id} evento={evento} nombre={nombre} ahora={ahora} />
+              <Suceso key={evento.id} evento={evento} cortos={cortos} completo={completo} abrir={abrir} ahora={ahora} />
             ))}
           </ol>
         )}

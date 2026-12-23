@@ -1,6 +1,6 @@
-import { Background, Controls, Handle, MiniMap, NodeToolbar, Position, ReactFlow, useStore, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { Background, Controls, Handle, MiniMap, NodeToolbar, Panel as Rincon, Position, ReactFlow, useReactFlow, useStore, useStoreApi, type Rect, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { ALTO, ANCHO, disponer, type Disposicion } from "./disposicion";
+import { ALTO, ANCHO, contorno, disponer, type Disposicion } from "./disposicion";
 import {
   alternar,
   avisos,
@@ -17,32 +17,33 @@ import {
   type Mapa,
   type Nodo,
 } from "./modelo";
+import { nombresCortos } from "./nombres";
 import { Panel, Suceso } from "./Panel";
+import { BAJO, crearSeguidor, hueco, LEGIBLE, puntas, rotulo, type Posiciones } from "./seguir";
 import { useEnVivo } from "./useEnVivo";
-import { claveArista, conexionesSinDeclarar, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Evento, type Luces } from "./vivo";
+import { CAPA_SIN_DECLARAR, claveArista, conexionesSinDeclarar, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Luces } from "./vivo";
 
 const REFRESCO_MS = 60_000;
 const RELOJ_MS = 30_000;
 const RELOJ_VIVO_MS = 5_000; // con el directo, «hace 12 s» tiene que moverse
 const MEDIA_ETIQUETA = 125; // px: a menos de esto del borde, la etiqueta centrada se saldria del mapa
-const ALTO_ETIQUETA = 75;
-const APAGADAS: Luces = { piezas: new Map(), conexiones: new Map(), ultima: null, apagado: null };
+const ACERCARSE_MS = 900;
+const APAGADAS: Luces = { piezas: new Map(), conexiones: new Map(), encendidos: [], apagado: null };
 
 // Las piezas leen aqui si estan encendidas: asi un evento no rehace los nodos del mapa.
-const ContextoLuces = createContext<Luces>(APAGADAS);
+const ContextoLuces = createContext<{ luces: Luces; pos: Posiciones; cortos: Map<string, string> }>({ luces: APAGADAS, pos: new Map(), cortos: new Map() });
 
 type DatosPieza = { nodo: Nodo; elegido: boolean };
 type DatosCarril = { nombre: string; ancho: number; alto: number };
 
 function Pieza({ data, positionAbsoluteX: x, positionAbsoluteY: y }: NodeProps<Node<DatosPieza>>) {
   const n = data.nodo;
-  const { piezas, ultima } = useContext(ContextoLuces);
-  const evento = piezas.get(n.id);
+  const evento = useContext(ContextoLuces).luces.piezas.get(n.id);
   // Quien usa el modelo dice con cual y cuanto; quien solo recibe la llamada se enciende y ya esta.
   const g = evento?.origen === n.id ? gasto(evento) : null;
   return (
     <div className={`pieza estado-${n.estado}${data.elegido ? " elegida" : ""}${evento ? " encendida" : ""}`} title={`${n.id}: ${NOMBRE_ESTADO[n.estado]}`}>
-      {evento && <Etiqueta evento={evento} nombre={n.nombre} visible={ultima === n.id} x={x} y={y} />}
+      {evento && <Etiqueta id={n.id} x={x} y={y} />}
       <Handle type="target" position={Position.Left} />
       <div className="pieza-nombre">{n.nombre}</div>
       <div className="pieza-meta">
@@ -54,17 +55,30 @@ function Pieza({ data, positionAbsoluteX: x, positionAbsoluteY: y }: NodeProps<N
   );
 }
 
-/** NodeToolbar no cambia de tamano con el zoom: se lee igual con el mapa entero en un movil. Cerca de un borde se aparta de el. */
-function Etiqueta({ evento, nombre, visible, x, y }: { evento: Evento; nombre: string; visible: boolean; x: number; y: number }) {
+/**
+ * El nombre a tamano fijo, porque NodeToolbar no cambia con el zoom. Lo lleva un solo evento a la vez: quien lo
+ * hace, con su modelo y su coste, y la otra punta solo si el mapa esta tan lejos que no se lee.
+ */
+function Etiqueta({ id, x, y }: { id: string; x: number; y: number }) {
+  const { luces: l, pos, cortos } = useContext(ContextoLuces);
+  const evento = useStore(({ transform: [vx, vy, zoom], width, height }) => rotulo(l.encendidos, pos, { x: vx, y: vy, zoom }, { ancho: width, alto: height }));
+  const lejos = useStore((s) => s.transform[2] < LEGIBLE);
   const alineada = useStore(({ transform: [tx, , zoom], width }) => {
     const centro = (x + ANCHO / 2) * zoom + tx;
     return centro < MEDIA_ETIQUETA ? "start" : centro > width - MEDIA_ETIQUETA ? "end" : "center";
   });
-  const arriba = useStore(({ transform: [, ty, zoom] }) => y * zoom + ty > ALTO_ETIQUETA);
-  const g = gasto(evento);
+  const bajo = useStore((s) => s.height < BAJO);
+  const hayArriba = useStore(({ transform: [, ty, zoom], width, height }) => y * zoom + ty >= hueco({ ancho: width, alto: height }) - 1);
+  const hayAbajo = useStore(({ transform: [, ty, zoom], width, height }) => (y + ALTO) * zoom + ty + hueco({ ancho: width, alto: height }) <= height + 1);
+  const autor = evento?.origen === id;
+  const otra = evento && pos.get(autor ? (evento.destino ?? "") : evento.origen);
+  // Cada una se aparta de la otra punta, para no taparla.
+  const prefiereArriba = autor ? !(otra && otra.y < y) : Boolean(otra && otra.y > y);
+  const arriba = prefiereArriba ? hayArriba || !hayAbajo : hayArriba && !hayAbajo;
+  const g = evento && autor && !bajo ? gasto(evento) : null;
   return (
-    <NodeToolbar isVisible={visible} position={arriba ? Position.Top : Position.Bottom} align={alineada} offset={6} className="etiqueta">
-      <strong>{nombre}</strong>
+    <NodeToolbar isVisible={autor || (evento?.destino === id && lejos)} position={arriba ? Position.Top : Position.Bottom} align={alineada} offset={6} className="etiqueta">
+      <strong>{cortos.get(id) ?? id}</strong>
       {g && (
         <>
           <span>
@@ -76,6 +90,48 @@ function Etiqueta({ evento, nombre, visible, x, y }: { evento: Evento; nombre: s
     </NodeToolbar>
   );
 }
+
+interface Seguimiento {
+  grupos: string[][];
+  pos: Posiciones;
+  todo: Rect | null; // el mapa entero
+  activo: boolean;
+  reanudado: number;
+  ultimo: string[];
+}
+
+/** Mueve el mapa hacia lo que se enciende. Las reglas, en seguir.ts. */
+function Seguir({ grupos, pos, todo, activo, reanudado, ultimo }: Seguimiento) {
+  const { getViewport, setViewport, fitBounds } = useReactFlow();
+  const almacen = useStoreApi();
+  const ancho = useStore((s) => s.width);
+  const alto = useStore((s) => s.height);
+  const [seguidor] = useState(() =>
+    crearSeguidor({
+      vista: getViewport,
+      lienzo: () => ({ ancho: almacen.getState().width, alto: almacen.getState().height }),
+      mover: (v) => void setViewport(v, { duration: quieto() ? 0 : ACERCARSE_MS }),
+    }),
+  );
+  useEffect(() => seguidor.cerrar, [seguidor]);
+  // Hasta que pasa algo se ve el mapa entero, tambien si le sale la columna de lo que falta por declarar. No sirve
+  // el fitView de React Flow: llega tarde y desharia el primer acercamiento.
+  useEffect(() => {
+    if (todo && ancho > 0 && activo && !seguidor.haMovido()) void fitBounds(todo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todo, ancho, alto]);
+  useEffect(() => {
+    if (ancho > 0) seguidor.actualizar(grupos, pos, activo);
+  }, [seguidor, grupos, pos, activo, ancho, alto]);
+  useEffect(() => {
+    if (reanudado > 0) seguidor.reanudar(ultimo);
+    // Solo al pulsar el boton.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reanudado]);
+  return null;
+}
+
+const quieto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Deja el zoom en --zoom, para que el halo de una pieza encendida mida lo mismo con el mapa lejos o cerca. */
 function Zoom() {
@@ -123,6 +179,8 @@ export function App() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [ahora, setAhora] = useState(() => new Date());
   const [disposicion, setDisposicion] = useState<(Disposicion & { clave: string }) | null>(null);
+  const [siguiendo, setSiguiendo] = useState(true);
+  const [reanudado, setReanudado] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -169,17 +227,25 @@ export function App() {
 
   const vista = useMemo(() => (mapa && filtros ? visibles(mapa, filtros) : null), [mapa, filtros]);
   const claveVista = vista ? vista.nodos.map((n) => n.id).join(",") + "|" + vista.aristas.length : "";
+  // Lo que ha elegido ver la persona: una pieza nueva sin declarar no lo cambia, asi que no reinicia el mapa.
+  const claveFiltros = vista ? vista.nodos.flatMap((n) => (n.capa === CAPA_SIN_DECLARAR ? [] : [n.id])).join(",") : "";
 
   useEffect(() => {
     if (!mapa || !vista) return;
     let vivo = true;
-    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => vivo && setDisposicion({ ...d, clave: claveVista }));
+    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => vivo && setDisposicion({ ...d, clave: claveFiltros }));
     return () => {
       vivo = false;
     };
     // Solo se recoloca cuando cambia lo que se ve, no en cada refresco de estados.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveVista]);
+
+  const pos: Posiciones = useMemo(() => new Map((disposicion?.posiciones ?? []).map((p) => [p.id, p])), [disposicion]);
+  const todo = useMemo(() => contorno(disposicion?.carriles ?? []), [disposicion]);
+  const cortos = useMemo(() => nombresCortos(mapa?.nodos ?? []), [mapa]);
+  const enciende = useMemo(() => ({ luces: encendidas, pos, cortos }), [encendidas, pos, cortos]);
+  const grupos = useMemo(() => encendidas.encendidos.map(puntas), [encendidas]);
 
   const flujo = useMemo(() => {
     if (!vista || !disposicion) return { nodes: [] as Node[], edges: [] as Edge[] };
@@ -226,7 +292,8 @@ export function App() {
   const lista = avisos(mapa, ahora, errorCarga);
   const cuenta = recuento(vista.nodos);
   const sucesosElegido = (vistos ?? []).filter(({ evento: e }) => e.origen === elegido || e.destino === elegido).slice(0, 5);
-  const nombreDe = (id: string) => mapa.nodos.find((n) => n.id === id)?.nombre ?? id;
+  const nombreCompleto = (id: string) => mapa.nodos.find((n) => n.id === id)?.nombre ?? id;
+  const soltar = () => setSiguiendo(false);
   const nodoElegido = mapa.nodos.find((n) => n.id === elegido) ?? null;
   const tipos = [...new Set(mapa.nodos.map((n) => n.tipo))].sort();
   const clientes = [...new Set(mapa.nodos.map((n) => n.cliente ?? SIN_CLIENTE))].sort();
@@ -319,23 +386,51 @@ export function App() {
           </fieldset>
           <button onClick={() => setFiltros(filtrosIniciales(mapa.fases))}>Quitar todos los filtros</button>
         </aside>
-        <section className="lienzo">
-          <ContextoLuces.Provider value={encendidas}>
+        <section
+          className="lienzo"
+          // Los botones de zoom, el mapa pequeno y el tabulador mueven el mapa sin avisar en onMove.
+          onClickCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__controls") && soltar() : undefined}
+          onPointerDownCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__minimap") && soltar() : undefined}
+          onWheelCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__minimap") && soltar() : undefined}
+          onFocusCapture={hayVivo ? (e) => (e.target as Element).matches(".react-flow__node:focus-visible") && soltar() : undefined}
+        >
+          <ContextoLuces.Provider value={enciende}>
             <ReactFlow
-              // En directo aparecen columnas: se encuadra con las piezas ya colocadas. Sin el, como siempre.
+              // En directo aparecen columnas y encuadra Seguir. Sin el, como siempre.
               key={hayVivo ? disposicion?.clave : claveVista}
               nodes={flujo.nodes}
               edges={flujo.edges}
               nodeTypes={tiposNodo}
               nodesDraggable={false}
               nodesConnectable={false}
-              fitView
+              fitView={!hayVivo}
               minZoom={0.05}
               onNodeClick={(_, n) => n.type === "pieza" && setElegido(n.id)}
               onPaneClick={() => setElegido(null)}
+              // Los movimientos de Seguir llegan sin evento; los de la persona, con el suyo.
+              onMove={hayVivo ? (e) => e && soltar() : undefined}
             >
               <Background />
-              {hayVivo && <Zoom />}
+              {hayVivo && (
+                <>
+                  <Zoom />
+                  <Seguir grupos={grupos} pos={pos} todo={todo} activo={siguiendo && elegido === null} reanudado={reanudado} ultimo={vistos?.[0] ? puntas(vistos[0].evento) : []} />
+                  {!siguiendo && (
+                    <Rincon position="bottom-center">
+                      <button
+                        className="seguir"
+                        onClick={() => {
+                          setSiguiendo(true);
+                          setElegido(null);
+                          setReanudado(reanudado + 1);
+                        }}
+                      >
+                        Seguir la actividad
+                      </button>
+                    </Rincon>
+                  )}
+                </>
+              )}
               <Controls showInteractive={false} />
               <MiniMap pannable zoomable nodeClassName={(n) => (n.type === "pieza" ? `mini-${(n.data as DatosPieza).nodo.estado}` : "mini-carril")} />
             </ReactFlow>
@@ -409,7 +504,7 @@ export function App() {
                 ) : (
                   <ol className="sucesos">
                     {sucesosElegido.map(({ evento }) => (
-                      <Suceso key={evento.id} evento={evento} nombre={nombreDe} ahora={ahora} />
+                      <Suceso key={evento.id} evento={evento} cortos={cortos} completo={nombreCompleto} abrir={setElegido} ahora={ahora} />
                     ))}
                   </ol>
                 )}
@@ -419,7 +514,7 @@ export function App() {
             <button onClick={() => poner({ aislar: new Set([nodoElegido.id]) })}>Aislar solo esta</button>
           </aside>
         )}
-        {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} faltan={faltan} ahora={ahora} />}
+        {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} cortos={cortos} faltan={faltan} abrir={setElegido} ahora={ahora} />}
       </main>
     </div>
   );

@@ -71,10 +71,12 @@ El mismo servicio puede recibir lo que va pasando y enseñarlo en vivo. **Viene 
 
 **En la web.** Con el recolector encendido, la pieza que hace algo y su conexión se iluminan durante 8 segundos, con el modelo y el coste estimado, y un panel cuenta la actividad, el coste por modelo y qué regla del router eligió. Lo que no se sabe sale como «sin datos», nunca como cero. Una pieza que no está en el manifiesto aparece en la columna «Faltan por declarar». Si el flujo se corta, el mapa sigue, lo dice y se reconecta solo desde el último evento visto. Con «reducir movimiento» se ilumina igual, sin animación.
 
+**El mapa sigue a la actividad.** Se acerca solo a lo último que se enciende y a su conexión, hasta que se leen los nombres. Si las dos puntas están muy lejos, caben las dos y sus nombres salen en grande encima. No salta con cada evento: si lo nuevo ya se ve, se queda, y entre un movimiento y otro pasan 6 segundos como mínimo (20 si lo que hay delante sigue activo). Si alguien mueve o acerca el mapa, deja de moverse solo hasta que pulse «Seguir la actividad». Con «reducir movimiento» en el sistema, cambia de sitio sin animación.
+
 | Escritorio | iPhone |
 |---|---|
-| ![El mapa con dos agentes trabajando y el panel de actividad](docs/en-vivo-escritorio.png) | ![Lo mismo en un iPhone, con el panel debajo del mapa](docs/en-vivo-iphone.png) |
+| ![Un mapa de 150 piezas, acercado a los dos agentes que trabajan, y el panel de actividad](docs/en-vivo-escritorio.png) | ![Lo mismo en un iPhone, con el panel debajo del mapa](docs/en-vivo-iphone.png) |
 
-Las capturas son con piezas y cifras inventadas.
+Las capturas son con 150 piezas y cifras inventadas.
 
 **Variables:** `ATLAS_EMISORES_FILE` lo enciende, `ATLAS_DATOS` es la carpeta de la base (`/datos`) y `ATLAS_MODELOS` suma nombres de modelo que la lista de `atlas/evento.py` no conoce, separados por comas.

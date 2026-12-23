@@ -87,7 +87,7 @@ export const claveArista = (de: string, a: string) => `${de}->${a}`;
 export interface Luces {
   piezas: Map<string, Evento>; // la pieza y lo ultimo que la ha encendido
   conexiones: Map<string, Evento>;
-  ultima: string | null; // la pieza que acaba de hacer algo: es la que lleva la etiqueta grande
+  encendidos: Evento[]; // lo que las enciende, de lo mas nuevo a lo mas viejo
   apagado: number | null; // cuando se apaga la primera (ms), para volver a pintar entonces
 }
 
@@ -95,19 +95,19 @@ export function luces(vistos: Visto[], ahora: number): Luces {
   const piezas = new Map<string, Evento>();
   const conexiones = new Map<string, Evento>();
   let apagado: number | null = null;
-  let ultima: string | null = null;
+  const encendidos: Evento[] = [];
   for (const { evento, luz } of vistos) {
     const fin = luz + DURA_LUZ_MS;
     if (fin <= ahora) continue;
     apagado = apagado === null ? fin : Math.min(apagado, fin);
-    ultima ??= evento.origen;
+    encendidos.push(evento);
     if (!piezas.has(evento.origen)) piezas.set(evento.origen, evento);
     if (evento.destino === undefined) continue;
     if (!piezas.has(evento.destino)) piezas.set(evento.destino, evento);
     const clave = claveArista(evento.origen, evento.destino);
     if (!conexiones.has(clave)) conexiones.set(clave, evento);
   }
-  return { piezas, conexiones, ultima, apagado };
+  return { piezas, conexiones, encendidos, apagado };
 }
 
 export const CAPA_SIN_DECLARAR = "sin-declarar";

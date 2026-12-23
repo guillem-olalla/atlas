@@ -1,14 +1,18 @@
-import { createElement } from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AHORA, evento, gastoModelo, MAPA, resumen } from "./ejemplos";
-import { Panel } from "./Panel";
+import { Panel, Suceso } from "./Panel";
+import { nombresCortos } from "./nombres";
 import type { EnVivo } from "./useEnVivo";
 import { sumar } from "./vivo";
 
+const LARGO = "Agente de ejemplo (ordena las facturas del mes y avisa de las que no cuadran con el pedido)";
+const props = { mapa: MAPA, cortos: nombresCortos(MAPA.nodos), abrir: () => {}, ahora: new Date(AHORA) };
+
 function texto(vivo: Partial<EnVivo>, faltan: string[] = []): string {
   const entero: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: resumen(), error: null, ...vivo };
-  const html = renderToStaticMarkup(createElement(Panel, { vivo: entero, mapa: MAPA, faltan, ahora: new Date(AHORA) }));
+  const html = renderToStaticMarkup(createElement(Panel, { ...props, vivo: entero, faltan }));
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1");
 }
 
@@ -37,7 +41,7 @@ describe("panel", () => {
   it("un modelo sin coste no pinta barra, y la del mas caro va entera", () => {
     const r = resumen({ coste_estimado: 4, por_modelo: [gastoModelo({ modelo: "a", coste_estimado: 4 }), gastoModelo({ modelo: "b", coste_estimado: 1 }), gastoModelo({ modelo: "c" })] });
     const vivo: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: r, error: null };
-    const html = renderToStaticMarkup(createElement(Panel, { vivo, mapa: MAPA, faltan: [], ahora: new Date(AHORA) }));
+    const html = renderToStaticMarkup(createElement(Panel, { ...props, vivo, faltan: [] }));
     expect([...html.matchAll(/gasto-barra" style="width:([^"]+)"/g)].map((x) => x[1])).toEqual(["100%", "25%"]);
   });
 
@@ -48,6 +52,20 @@ describe("panel", () => {
     expect(t).toContain("Motor script Modelo claude-a Coste estimado sin datos");
     expect(t).toContain("Lo eligió la regla «texto-corto»");
     expect(t).toContain("Esta pieza tiene actividad y no está en el manifiesto");
+  });
+
+  it("un nombre largo sale corto, con el completo al pasar por encima, y al pulsarlo se abre la pieza", () => {
+    const mapa = { ...MAPA, nodos: MAPA.nodos.map((n) => (n.id === "agente" ? { ...n, nombre: LARGO } : n)) };
+    const abiertas: string[] = [];
+    const s = Suceso({ evento: evento({ destino: "memoria" }), ahora: new Date(AHORA), cortos: nombresCortos(mapa.nodos), completo: (id) => mapa.nodos.find((n) => n.id === id)!.nombre, abrir: (id) => abiertas.push(id) });
+    const html = renderToStaticMarkup(s);
+    expect(html).toContain(`title="${LARGO}"`);
+    expect(html.replace(/<[^>]+>/g, "")).toContain("Agente de ejemplo usa Memoria");
+    expect(html.replace(/<[^>]+>/g, "")).not.toContain("facturas");
+    const botones = (x: ReactNode): ReactElement<{ onClick: () => void }>[] =>
+      Children.toArray(x).flatMap((h) => (!isValidElement<{ children?: ReactNode; onClick: () => void }>(h) ? [] : typeof h.type === "function" ? botones((h.type as (p: unknown) => ReactNode)(h.props)) : h.type === "button" ? [h] : botones(h.props.children)));
+    botones(s).forEach((b) => b.props.onClick());
+    expect(abiertas).toEqual(["agente", "memoria"]);
   });
 
   it("dice que regla eligio que modelo", () => {

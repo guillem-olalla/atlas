@@ -12,6 +12,10 @@ describe("estilos", () => {
     expect(s.filter((x) => !x.startsWith(".con-directo"))).toEqual([]);
   });
 
+  it("en directo, el mapa se puede arrastrar tambien desde encima de una linea", () => {
+    expect(css).toMatch(/\.con-directo \.react-flow__edge \{\s*pointer-events: none;/);
+  });
+
   it("nada se mueve para quien pide menos movimiento", () => {
     const normales = css.split("@media (prefers-reduced-motion")[0];
     const animados = [...normales.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /(animation|transition):/.test(m[2])).map((m) => m[1].trim());
