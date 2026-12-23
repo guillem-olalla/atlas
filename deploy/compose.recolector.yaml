@@ -1,0 +1,17 @@
+# Suma el recolector de eventos al servicio de compose.yaml. Lo instala deploy/recolector.sh, y desplegar.sh
+# lo usa solo si esta en /srv/atlas: sin el, el Atlas se despliega y funciona igual que siempre.
+#
+# El contenedor sigue de solo lectura y sin root: lo unico donde escribe es /datos, la base de eventos.
+services:
+  atlas:
+    environment:
+      ATLAS_EMISORES_FILE: /run/secrets/atlas_emisores
+      ATLAS_DATOS: /datos
+    volumes:
+      - ./datos:/datos
+    secrets:
+      - atlas_emisores
+
+secrets:
+  atlas_emisores:
+    file: ./secrets/atlas_emisores
