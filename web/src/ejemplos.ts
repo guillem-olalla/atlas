@@ -13,6 +13,7 @@ export function evento(extra: Partial<Evento> = {}): Evento {
 export function resumen(extra: Partial<Resumen> = {}): Resumen {
   return {
     ok: true,
+    generado_en: new Date(AHORA).toISOString(),
     error: null,
     error_emisores: null,
     horas: 24,

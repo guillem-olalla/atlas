@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { conectar, type Situacion } from "./conexion";
-import { sumar, type Evento, type Lectura, type Resumen, type Visto } from "./vivo";
+import { desfase, sumar, sumarResumen, type Evento, type Lectura, type Resumen, type Visto } from "./vivo";
 
 export interface EnVivo {
   situacion: Situacion;
@@ -20,6 +20,7 @@ export function useEnVivo(activo: boolean): EnVivo | null {
   useEffect(() => {
     if (!activo) return;
     let cola: Evento[] = [];
+    let adelanto = 0; // lo que el reloj del servidor va por delante del de aqui
     let pintar: ReturnType<typeof setTimeout> | undefined;
     const conexion = conectar({
       situacion: (situacion) =>
@@ -30,11 +31,15 @@ export function useEnVivo(activo: boolean): EnVivo | null {
           const juntos = cola;
           cola = [];
           pintar = undefined;
-          setVivo((v) => ({ ...v, vistos: sumar(v.vistos, juntos, Date.now()) }));
+          setVivo((v) => ({ ...v, vistos: sumar(v.vistos, juntos, Date.now(), adelanto) }));
         }, JUNTAR_MS);
       },
       // Si no se puede leer, se queda el resumen anterior: el panel ya dice que hay un problema.
-      resumen: (r, error) => setVivo((v) => (r ? { ...v, resumen: r, error, lectura: "bien", vistos: sumar(v.vistos, r.recientes, Date.now()) } : { ...v, error, lectura: "fallida" })),
+      resumen: (r, error) => {
+        const ahora = Date.now();
+        if (r) adelanto = desfase(r.generado_en, ahora);
+        setVivo((v) => (r ? { ...v, resumen: r, error, lectura: "bien", vistos: sumarResumen(v.vistos, r, ahora) } : { ...v, error, lectura: "fallida" }));
+      },
     });
     const alVolver = () => document.visibilityState === "visible" && conexion.comprobar();
     document.addEventListener("visibilitychange", alVolver);

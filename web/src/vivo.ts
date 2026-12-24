@@ -43,6 +43,7 @@ export interface CuentaEmisor {
 
 /** GET /estado. */
 export interface Resumen {
+  generado_en: string; // la hora del servidor al contestar
   ok: boolean;
   error: string | null;
   error_emisores: string | null;
@@ -74,17 +75,43 @@ export const NO_LEIDO: Record<Exclude<Lectura, "bien">, string> = {
 
 export const DURA_LUZ_MS = 8_000;
 export const MAX_VISTOS = 50;
-const VIEJO_MS = 120_000; // al reconectar llega lo atrasado: se apunta, pero no se enciende como si pasara ahora
+const VIEJO_MS = 120_000; // lo que llega por el flujo con mas retraso se apunta, pero no se enciende como si pasara ahora
+const SIN_LUZ = 0;
+
+// El reloj del movil puede no ir con el del servidor. Por eso la edad de un evento nunca se mide con el del movil: se
+// mide con la hora que da el servidor en cada /estado, y del movil solo se usa cuanto tiempo pasa, para apagar la luz.
+
+/** Cuanto va el servidor por delante de este reloj (ms). 0 si el resumen no trae una hora que se entienda. */
+export function desfase(generadoEn: string, ahora: number): number {
+  const servidor = Date.parse(generadoEn);
+  return Number.isFinite(servidor) ? servidor - ahora : 0;
+}
+
+/** Lo que llega por el flujo esta pasando ahora: se enciende entero, salvo que venga muy atrasado. */
+export function sumar(vistos: Visto[], nuevos: Evento[], ahora: number, adelanto = 0): Visto[] {
+  return juntar(vistos, nuevos, (e) => (ahora + adelanto - Date.parse(e.ts) > VIEJO_MS ? SIN_LUZ : ahora));
+}
+
+/**
+ * Lo que trae el resumen al abrir, recargar o reconectar ya habia pasado: solo se enciende lo que aun lo estaria, y
+ * solo por lo que le quede. Un evento con la hora un poco por delante de la del servidor cuenta como recien llegado.
+ */
+export function sumarResumen(vistos: Visto[], r: Pick<Resumen, "recientes" | "generado_en">, ahora: number): Visto[] {
+  const servidor = Date.parse(r.generado_en);
+  return juntar(vistos, r.recientes, (e) => {
+    const edad = Math.max(0, servidor - Date.parse(e.ts));
+    return edad < DURA_LUZ_MS ? ahora - edad : SIN_LUZ; // sin una hora que se entienda, sin luz
+  });
+}
 
 /** Suma eventos a los ya vistos: sin repetir, el mas nuevo primero y con tope. */
-export function sumar(vistos: Visto[], nuevos: Evento[], ahora: number): Visto[] {
+function juntar(vistos: Visto[], nuevos: Evento[], luzDe: (e: Evento) => number): Visto[] {
   const ids = new Set(vistos.map((v) => v.evento.id));
   const frescos: Visto[] = [];
   for (const evento of nuevos) {
     if (ids.has(evento.id)) continue;
     ids.add(evento.id);
-    const viejo = ahora - Date.parse(evento.ts) > VIEJO_MS;
-    frescos.push({ evento, luz: viejo ? 0 : ahora });
+    frescos.push({ evento, luz: luzDe(evento) });
   }
   if (frescos.length === 0) return vistos;
   return [...frescos, ...vistos].sort((a, b) => b.evento.id - a.evento.id).slice(0, MAX_VISTOS);
@@ -140,12 +167,12 @@ export function conSinDeclarar(mapa: Mapa, faltan: string[]): Mapa {
     nombre: id,
     capa: CAPA_SIN_DECLARAR,
     tipo: "sin declarar",
-    fase: mapa.fases[0],
-    dueno: "sin datos",
-    riesgo: "sin datos",
-    ejecuta: "sin datos",
-    identidad: "sin datos",
-    donde: "sin datos",
+    fase: SIN_DATOS, // no es ninguna de las del mapa, asi que se ve con cualquiera elegida
+    dueno: SIN_DATOS,
+    riesgo: SIN_DATOS,
+    ejecuta: SIN_DATOS,
+    identidad: SIN_DATOS,
+    donde: SIN_DATOS,
     existe: true,
     estado: "desconocido",
   }));

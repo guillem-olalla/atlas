@@ -1,8 +1,10 @@
-import { Background, Controls, Handle, MiniMap, NodeToolbar, Panel as Rincon, Position, ReactFlow, useReactFlow, useStore, useStoreApi, type Rect, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { Background, Controls, Handle, MiniMap, NodeToolbar, Panel as Rincon, Position, ReactFlow, useReactFlow, useStore, useStoreApi, type Rect, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { crearCargador, type Cargador, type Fallo } from "./carga";
 import { ALTO, ANCHO, contorno, disponer, type Disposicion } from "./disposicion";
 import { Ficha } from "./Ficha";
+import { useFlujo, type DatosCarril, type DatosPieza } from "./flujo";
+import { alCerrar, conTeclado, enfocar, FICHA, selectorBoton, selectorPieza, TITULO_PANEL } from "./foco";
 import {
   aislarPieza,
   aislarProyecto,
@@ -18,16 +20,15 @@ import {
   visibles,
   type Filtros,
   type Mapa,
-  type Nodo,
   type Seleccion,
 } from "./modelo";
 import { nombresCortos } from "./nombres";
-import { Panel } from "./Panel";
+import { Panel, type Abrir } from "./Panel";
 import { BAJO, crearSeguidor, hueco, LEGIBLE, puntas, rotulo, type Posiciones } from "./seguir";
 import { SinMapa } from "./SinMapa";
 import { abreFicha, cierraFicha } from "./teclado";
 import { useEnVivo } from "./useEnVivo";
-import { CAPA_SIN_DECLARAR, claveArista, conexionesSinDeclarar, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Luces } from "./vivo";
+import { CAPA_SIN_DECLARAR, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Luces } from "./vivo";
 
 const RELOJ_MS = 30_000;
 const RELOJ_VIVO_MS = 5_000; // con el directo, «hace 12 s» tiene que moverse
@@ -37,9 +38,6 @@ const APAGADAS: Luces = { piezas: new Map(), conexiones: new Map(), encendidos: 
 
 // Las piezas leen aqui si estan encendidas: asi un evento no rehace los nodos del mapa.
 const ContextoLuces = createContext<{ luces: Luces; pos: Posiciones; cortos: Map<string, string> }>({ luces: APAGADAS, pos: new Map(), cortos: new Map() });
-
-type DatosPieza = { nodo: Nodo; elegido: boolean };
-type DatosCarril = { nombre: string; ancho: number; alto: number };
 
 function Pieza({ data, positionAbsoluteX: x, positionAbsoluteY: y }: NodeProps<Node<DatosPieza>>) {
   const n = data.nodo;
@@ -197,6 +195,42 @@ export function App() {
   const [disposicion, setDisposicion] = useState<(Disposicion & { clave: string; inicial: boolean }) | null>(null);
   const [siguiendo, setSiguiendo] = useState(true);
   const [reanudado, setReanudado] = useState(0);
+  const abierta = useRef<string | null>(null); // el selector de lo que abrio la ficha
+  const foco = useRef<{ a: string[]; teclado: boolean } | null>(null); // a donde va el foco cuando la ficha se abra o se cierre
+  const enfocando = useRef(false);
+
+  function ponerFoco(a: string[], teclado: boolean) {
+    enfocando.current = true; // el foco que se mueve solo no cuenta como que la persona ha cogido el mapa
+    enfocar(a, teclado);
+    enfocando.current = false;
+  }
+
+  /** `desde` es el selector de lo que la abre, o null si es un boton de la propia ficha: entonces vale el de antes. */
+  function abrirFicha(id: string, desde: string | null, teclado: boolean) {
+    if (desde) abierta.current = desde;
+    if (id === elegido) {
+      if (teclado) ponerFoco([FICHA], true); // ya estaba abierta: no hay nada que esperar
+      return;
+    }
+    foco.current = teclado ? { a: [FICHA], teclado } : null;
+    setElegido(id);
+  }
+
+  function cerrarFicha(teclado: boolean, a = alCerrar(abierta.current)) {
+    if (elegido === null) return;
+    foco.current = { a, teclado };
+    setElegido(null);
+  }
+
+  const abrirDesdeBoton: Abrir = (id, clic) => {
+    const marca = clic.currentTarget.closest(FICHA) ? undefined : clic.currentTarget.dataset.abre;
+    abrirFicha(id, marca ? selectorBoton(marca) : null, conTeclado(clic));
+  };
+
+  useEffect(() => {
+    if (foco.current) ponerFoco(foco.current.a, foco.current.teclado);
+    foco.current = null;
+  }, [elegido]);
 
   useEffect(() => {
     const c = crearCargador({
@@ -238,7 +272,7 @@ export function App() {
 
   useEffect(() => {
     if (elegido === null) return;
-    const alPulsar = (e: KeyboardEvent) => cierraFicha(e, (e.target as Element | null)?.tagName) && setElegido(null);
+    const alPulsar = (e: KeyboardEvent) => cierraFicha(e, (e.target as Element | null)?.tagName) && cerrarFicha(true);
     document.addEventListener("keydown", alPulsar);
     return () => document.removeEventListener("keydown", alPulsar);
   }, [elegido]);
@@ -267,43 +301,7 @@ export function App() {
   const enciende = useMemo(() => ({ luces: encendidas, pos, cortos }), [encendidas, pos, cortos]);
   const grupos = useMemo(() => encendidas.encendidos.map(puntas), [encendidas]);
 
-  const flujo = useMemo(() => {
-    if (!vista || !disposicion) return { nodes: [] as Node[], edges: [] as Edge[] };
-    const porId = new Map(vista.nodos.map((n) => [n.id, n]));
-    const carriles: Node[] = disposicion.carriles.map((c) => ({
-      id: `carril-${c.capa.id}`,
-      type: "carril",
-      position: { x: c.x, y: c.y },
-      data: { nombre: `${c.capa.orden}. ${c.capa.nombre}`, ancho: c.ancho, alto: c.alto },
-      selectable: false,
-      draggable: false,
-      zIndex: -1,
-    }));
-    const piezas: Node[] = disposicion.posiciones
-      .filter((p) => porId.has(p.id))
-      .map((p) => ({
-        id: p.id,
-        type: "pieza",
-        position: { x: p.x, y: p.y },
-        data: { nodo: porId.get(p.id)!, elegido: p.id === elegido },
-        width: ANCHO,
-        height: ALTO,
-      }));
-    const declaradas: Edge[] = vista.aristas.map((a, i) => ({
-      id: `${a.de}->${a.a}#${i}`,
-      source: a.de,
-      target: a.a,
-      label: elegido && (a.de === elegido || a.a === elegido) ? `${a.tipo}: ${a.protocolo}` : undefined,
-      className: `arista-${a.tipo}${elegido && (a.de === elegido || a.a === elegido) ? " arista-elegida" : ""}${encendidas.conexiones.has(claveArista(a.de, a.a)) ? " arista-encendida" : ""}`,
-    }));
-    const ajenas: Edge[] = conexionesSinDeclarar(vista.aristas, new Set(porId.keys()), encendidas).map((e) => ({
-      id: `sin-declarar:${claveArista(e.origen, e.destino!)}`,
-      source: e.origen,
-      target: e.destino!,
-      className: "arista-encendida arista-sin-declarar",
-    }));
-    return { nodes: [...carriles, ...piezas], edges: [...declaradas, ...ajenas] };
-  }, [vista, disposicion, elegido, encendidas]);
+  const flujo = useFlujo(vista, disposicion, elegido, encendidas);
 
   if (!mapa || !filtros || !vista) {
     return <SinMapa fallo={fallo} leyendo={leyendo} reintentar={() => cargador.current?.reintentar()} />;
@@ -322,7 +320,7 @@ export function App() {
   return (
     <div className={hayVivo ? "app con-directo" : "app"}>
       <header>
-        <h1>Atlas</h1>
+        <h1 tabIndex={-1}>Atlas</h1>
         {hayVivo && (
           <button className="abrir-filtros" aria-expanded={verFiltros} onClick={() => setVerFiltros(!verFiltros)}>
             {verFiltros ? "Ver el mapa" : "Filtrar"}
@@ -412,13 +410,13 @@ export function App() {
             const pieza = (e.target as Element).closest<HTMLElement>(".react-flow__node-pieza");
             if (!pieza?.dataset.id || !abreFicha(e)) return;
             e.preventDefault();
-            setElegido(pieza.dataset.id);
+            abrirFicha(pieza.dataset.id, selectorPieza(pieza.dataset.id), true);
           }}
           // Los botones de zoom, el mapa pequeno y el tabulador mueven el mapa sin avisar en onMove.
           onClickCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__controls") && soltar() : undefined}
           onPointerDownCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__minimap") && soltar() : undefined}
           onWheelCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__minimap") && soltar() : undefined}
-          onFocusCapture={hayVivo ? (e) => (e.target as Element).matches(".react-flow__node:focus-visible") && soltar() : undefined}
+          onFocusCapture={hayVivo ? (e) => !enfocando.current && (e.target as Element).matches(".react-flow__node:focus-visible") && soltar() : undefined}
         >
           <ContextoLuces.Provider value={enciende}>
             <ReactFlow
@@ -433,8 +431,8 @@ export function App() {
               edgesFocusable={false}
               fitView={!hayVivo}
               minZoom={0.05}
-              onNodeClick={(_, n) => n.type === "pieza" && setElegido(n.id)}
-              onPaneClick={() => setElegido(null)}
+              onNodeClick={(_, n) => n.type === "pieza" && abrirFicha(n.id, selectorPieza(n.id), false)}
+              onPaneClick={() => cerrarFicha(false)}
               // Los movimientos de Seguir llegan sin evento; los de la persona, con el suyo.
               onMove={hayVivo ? (e) => e && soltar() : undefined}
             >
@@ -453,9 +451,9 @@ export function App() {
                     <Rincon position="bottom-center">
                       <button
                         className="seguir"
-                        onClick={() => {
+                        onClick={(e) => {
                           setSiguiendo(true);
-                          setElegido(null);
+                          cerrarFicha(conTeclado(e), [TITULO_PANEL]); // no a la pieza: el mapa se va a mover
                           setReanudado(reanudado + 1);
                         }}
                       >
@@ -477,13 +475,13 @@ export function App() {
             vivo={enVivo}
             cortos={cortos}
             ahora={ahora}
-            abrir={setElegido}
-            cerrar={() => setElegido(null)}
+            abrir={abrirDesdeBoton}
+            cerrar={(e) => cerrarFicha(conTeclado(e))}
             anadir={() => setFiltros(aislarPieza(filtros, nodoElegido.id, true))}
             aislar={() => setFiltros(aislarPieza(filtros, nodoElegido.id, false))}
           />
         )}
-        {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} cortos={cortos} faltan={faltan} abrir={setElegido} ahora={ahora} />}
+        {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} cortos={cortos} faltan={faltan} abrir={abrirDesdeBoton} ahora={ahora} />}
       </main>
     </div>
   );
