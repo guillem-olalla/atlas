@@ -1,5 +1,7 @@
 // Modelo del mapa: tipos, filtros, aislar y avisos. Todo puro, para poder probarlo sin navegador.
 
+import { NOMBRE_FALLO, type Fallo } from "./carga";
+
 export type Estado = "hecho" | "en_curso" | "bloqueado" | "pendiente" | "desconocido";
 
 export interface Capa {
@@ -63,40 +65,45 @@ export const NOMBRE_ESTADO: Record<Estado, string> = {
 
 export const SIN_CLIENTE = "-";
 
+/** Lo marcado en un grupo de casillas. null son todas, tambien las que aparezcan despues; un conjunto vacio, ninguna. */
+export type Seleccion = Set<string> | null;
+
 export interface Filtros {
   faseMax: string; // se ven las piezas de esa fase y de las anteriores
-  capas: Set<string>; // vacio = todas
-  tipos: Set<string>;
-  estados: Set<string>;
-  clientes: Set<string>; // SIN_CLIENTE para las piezas sin cliente
+  capas: Seleccion;
+  tipos: Seleccion;
+  estados: Seleccion;
+  clientes: Seleccion; // SIN_CLIENTE para las piezas sin cliente
   personal: "todos" | "solo" | "sin";
   aislar: Set<string>; // vacio = sin aislar
+  proyecto: string | null; // el repo aislado, si lo aislado es un proyecto y no piezas sueltas
   saltos: number;
 }
 
 export function filtrosIniciales(fases: string[]): Filtros {
   return {
     faseMax: fases[fases.length - 1] ?? "",
-    capas: new Set(),
-    tipos: new Set(),
-    estados: new Set(),
-    clientes: new Set(),
+    capas: null,
+    tipos: null,
+    estados: null,
+    clientes: null,
     personal: "todos",
     aislar: new Set(),
+    proyecto: null,
     saltos: 1,
   };
 }
 
-/** Marca o desmarca `valor` en un filtro donde el conjunto vacio significa "todos". */
-export function alternar(seleccion: Set<string>, valor: string, todos: string[]): Set<string> {
-  const actual = seleccion.size === 0 ? new Set(todos) : new Set(seleccion);
+/** Marca o desmarca `valor`. Con todos marcados vuelve a null. */
+export function alternar(seleccion: Seleccion, valor: string, todos: string[]): Seleccion {
+  const actual = new Set(seleccion ?? todos);
   if (actual.has(valor)) actual.delete(valor);
   else actual.add(valor);
-  return actual.size === todos.length ? new Set() : actual;
+  return todos.every((v) => actual.has(v)) ? null : actual;
 }
 
-export function marcado(seleccion: Set<string>, valor: string): boolean {
-  return seleccion.size === 0 || seleccion.has(valor);
+export function marcado(seleccion: Seleccion, valor: string): boolean {
+  return seleccion === null || seleccion.has(valor);
 }
 
 /** Nodos a `saltos` o menos de las semillas, recorriendo las aristas en los dos sentidos. */
@@ -155,6 +162,17 @@ export function nodosDeRepo(nodos: Nodo[], repo: string): Set<string> {
   return new Set(nodos.filter((n) => n.enlaces?.repo === repo).map((n) => n.id));
 }
 
+/** Aisla un proyecto entero. Con el repo vacio, quita el aislamiento. */
+export function aislarProyecto(f: Filtros, nodos: Nodo[], repo: string): Filtros {
+  return repo ? { ...f, aislar: nodosDeRepo(nodos, repo), proyecto: repo } : { ...f, aislar: new Set(), proyecto: null };
+}
+
+/** Aisla una pieza suelta, sola o con lo que ya hubiera. Lo aislado deja de ser un proyecto, salvo que ya la tuviera. */
+export function aislarPieza(f: Filtros, id: string, conLoDemas: boolean): Filtros {
+  if (conLoDemas && f.aislar.has(id)) return f;
+  return { ...f, aislar: new Set(conLoDemas ? [...f.aislar, id] : [id]), proyecto: null };
+}
+
 export function recuento(nodos: Nodo[]): Record<Estado, number> {
   const r = Object.fromEntries(ESTADOS.map((e) => [e, 0])) as Record<Estado, number>;
   for (const n of nodos) r[n.estado] = (r[n.estado] ?? 0) + 1;
@@ -179,7 +197,7 @@ function fecha(iso: string): string {
 }
 
 /** Avisos visibles: datos de mas de 15 minutos, token a menos de 14 dias, errores de lectura o del manifiesto. */
-export function avisos(m: DatosAviso, ahora: Date, errorCarga: string | null = null): Aviso[] {
+export function avisos(m: DatosAviso, ahora: Date, falloCarga: Fallo | null = null): Aviso[] {
   const salida: Aviso[] = [];
   const edad = (ahora.getTime() - Date.parse(m.generado_en)) / MINUTO;
   if (!Number.isFinite(edad) || edad > MAX_EDAD_MINUTOS) {
@@ -199,8 +217,9 @@ export function avisos(m: DatosAviso, ahora: Date, errorCarga: string | null = n
       });
     }
   }
-  const error = errorCarga ?? m.error;
-  if (error) salida.push({ tipo: "error", texto: `La última lectura falló: ${error}` });
+  // Lo que dice `error` es para quien mantiene el servicio, y sale en /salud. Aqui, solo que ha pasado.
+  if (falloCarga) salida.push({ tipo: "error", texto: `No se ha podido actualizar el mapa. ${NOMBRE_FALLO[falloCarga]} Se ve el último que llegó y se vuelve a intentar solo.` });
+  else if (m.error) salida.push({ tipo: "error", texto: "El servicio no ha podido leer los datos nuevos. Se ve lo último que leyó y lo vuelve a intentar solo." });
   if (m.errores_manifiesto.length > 0) {
     salida.push({ tipo: "manifiesto", texto: `El manifiesto tiene ${m.errores_manifiesto.length} errores de validación.` });
   }

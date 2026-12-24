@@ -10,6 +10,8 @@ Este repo es público y **no lleva datos**. El manifiesto real y los estados se 
   - con `issue`: cerrada = hecho; abierta con `bloqueado` = bloqueado; abierta con `en-curso` = en curso; el resto = pendiente (si lleva las dos etiquetas, gana `bloqueado`);
   - sin `issue`: hecho si `existe: true`, pendiente si no.
 - Web: selector de fase (se ven esa fase y las anteriores), filtros por capa, estado, tipo, cliente y marca `personal`, y aislar uno o varios nodos (o un proyecto entero) con sus vecinos a N saltos.
+- Al cambiar los filtros o el aislamiento, el mapa encuadra lo que queda. Con el teclado, Enter o Espacio abren la ficha de una pieza y Escape la cierra.
+- Si la primera lectura del mapa falla, la web lo dice y lo vuelve a intentar cada 10 segundos.
 - Avisos visibles si los datos tienen más de 15 minutos, si el token caduca en menos de 14 días o si la última lectura falló.
 - Línea de comandos para el repo de datos:
   - `python -m atlas validar MANIFIESTO [--issues issues.json] [--local REPO=CARPETA]`: forma del manifiesto, que cada issue tenga su nodo (o la etiqueta `fuera-del-camino-critico`), que cada pieza desplegable del repo esté en algún `cubre`, que `existe` cuadre con esas piezas y que cada credencial que nombran los archivos esté declarada.

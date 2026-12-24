@@ -64,6 +64,14 @@ export interface Visto {
   luz: number;
 }
 
+/** Como fue la ultima lectura del resumen. Solo con «bien» se puede decir que no ha pasado nada. */
+export type Lectura = "pendiente" | "bien" | "fallida";
+
+export const NO_LEIDO: Record<Exclude<Lectura, "bien">, string> = {
+  pendiente: "Leyendo la actividad…",
+  fallida: "Sin datos: no se ha podido leer la actividad.",
+};
+
 export const DURA_LUZ_MS = 8_000;
 export const MAX_VISTOS = 50;
 const VIEJO_MS = 120_000; // al reconectar llega lo atrasado: se apunta, pero no se enciende como si pasara ahora

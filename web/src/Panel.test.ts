@@ -11,19 +11,38 @@ const LARGO = "Agente de ejemplo (ordena las facturas del mes y avisa de las que
 const props = { mapa: MAPA, cortos: nombresCortos(MAPA.nodos), abrir: () => {}, ahora: new Date(AHORA) };
 
 function texto(vivo: Partial<EnVivo>, faltan: string[] = []): string {
-  const entero: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: resumen(), error: null, ...vivo };
+  const entero: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: resumen(), error: null, lectura: "bien", ...vivo };
   const html = renderToStaticMarkup(createElement(Panel, { ...props, vivo: entero, faltan }));
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1");
 }
 
 describe("panel", () => {
   it("sin nada todavia, dice «sin datos» y no ensena ningun cero", () => {
-    for (const r of [resumen(), null]) {
-      const t = texto({ resumen: r });
-      expect(t).toContain("Todavía no hay actividad");
-      expect(t).toContain("sin datos");
-      expect(t.replace("24 horas", "")).not.toMatch(/\d/);
-    }
+    const t = texto({});
+    expect(t).toContain("Todavía no hay actividad");
+    expect(t).toContain("Ninguna llamada ha dicho qué regla la eligió");
+    expect(t).toContain("sin datos");
+    expect(t.replace("24 horas", "")).not.toMatch(/\d/);
+  });
+
+  it.each<[string, Partial<EnVivo>, string]>([
+    ["si no se ha podido leer nunca", { resumen: null, lectura: "fallida", situacion: "cortado", error: "x" }, "Sin datos: no se ha podido leer la actividad."],
+    ["si se leyo vacio y ahora ya no se puede leer", { lectura: "fallida", error: "x" }, "Sin datos: no se ha podido leer la actividad."],
+    ["mientras llega la primera lectura", { resumen: null, lectura: "pendiente", situacion: "conectando" }, "Leyendo la actividad…"],
+  ])("%s, no afirma que no haya pasado nada", (_, vivo, dice) => {
+    const t = texto(vivo);
+    expect(t.split(dice)).toHaveLength(3); // en lo que pasa y en las reglas
+    for (const no of ["Todavía no", "Ninguna llamada"]) expect(t).not.toContain(no);
+    expect(t).toContain("sin datos.");
+    expect(t.replace("24 horas", "")).not.toMatch(/\d/);
+  });
+
+  it("si falla una lectura despues de otra buena, sigue ensenando lo que habia", () => {
+    const r = resumen({ por_regla: [{ regla_router: "texto-corto", modelo: null, eventos: 22, ultimo: "" }] });
+    const t = texto({ resumen: r, lectura: "fallida", error: "x", vistos: sumar([], [evento({ destino: "memoria" })], AHORA) });
+    expect(t).toContain("Agente de ejemplo usa Memoria");
+    expect(t).toContain("texto-corto sin datos 22");
+    expect(t).not.toContain("no se ha podido leer la actividad");
   });
 
   it("el coste dice que es estimado, y cuantas llamadas no lo traen", () => {
@@ -40,7 +59,7 @@ describe("panel", () => {
 
   it("un modelo sin coste no pinta barra, y la del mas caro va entera", () => {
     const r = resumen({ coste_estimado: 4, por_modelo: [gastoModelo({ modelo: "a", coste_estimado: 4 }), gastoModelo({ modelo: "b", coste_estimado: 1 }), gastoModelo({ modelo: "c" })] });
-    const vivo: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: r, error: null };
+    const vivo: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: r, error: null, lectura: "bien" };
     const html = renderToStaticMarkup(createElement(Panel, { ...props, vivo, faltan: [] }));
     expect([...html.matchAll(/gasto-barra" style="width:([^"]+)"/g)].map((x) => x[1])).toEqual(["100%", "25%"]);
   });

@@ -13,6 +13,8 @@ export const REPASO_MS = 5_000;
 export const REPOSO_MS = 60_000;
 export const ESPERAS_MS = [3_000, 10_000, 30_000, 60_000];
 
+const SIN_RESUMEN = "no se puede leer el resumen";
+
 export type Situacion = "conectando" | "en-vivo" | "cortado";
 
 export interface Fuente {
@@ -61,12 +63,12 @@ export function conectar(avisos: Avisos, medios: Medios = MEDIOS): Conexion {
       const datos = (await r.json()) as Resumen;
       if (cerrada) return false;
       // Con un 503 no hay sumas: solo el motivo.
-      avisos.resumen(r.ok ? datos : null, datos.error);
+      avisos.resumen(r.ok ? datos : null, r.ok ? datos.error : (datos.error ?? SIN_RESUMEN));
       if (!r.ok) return false;
       ultimo ??= datos.ultimo_id;
       return true;
     } catch {
-      if (!cerrada) avisos.resumen(null, "no se puede leer el resumen");
+      if (!cerrada) avisos.resumen(null, SIN_RESUMEN);
       return false;
     }
   }

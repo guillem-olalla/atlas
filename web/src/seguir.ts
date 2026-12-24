@@ -106,6 +106,8 @@ export interface Seguidor {
   actualizar(grupos: string[][], pos: Posiciones, activo: boolean): void;
   /** Al pulsar «Seguir la actividad»: va ya, y si no hay nada encendido, a lo ultimo que paso. */
   reanudar(ultimo: string[]): void;
+  /** El mapa se acaba de encuadrar entero por otra causa: la pausa hasta el siguiente movimiento empieza ahora. */
+  esperar(): void;
   haMovido(): boolean;
   cerrar(): void;
 }
@@ -114,13 +116,15 @@ export function crearSeguidor(medios: Medios): Seguidor {
   let grupos: string[][] = [];
   let pos: Posiciones = new Map();
   let activo = false;
-  let movido = -Infinity;
+  let movido = -Infinity; // cuando se movio por ultima vez, por su cuenta o no
+  let seguido = false;
   let espera: ReturnType<typeof setTimeout> | undefined;
 
   function ir(a: string[][]): void {
     const v = encuadrar(a, pos, medios.lienzo());
     if (!v) return;
     movido = Date.now();
+    seguido = true;
     medios.mover(v);
   }
 
@@ -147,7 +151,10 @@ export function crearSeguidor(medios: Medios): Seguidor {
       const hay = grupos.some((g) => g.some((id) => pos.has(id)));
       ir(hay ? grupos : [ultimo]);
     },
-    haMovido: () => movido !== -Infinity,
+    esperar() {
+      movido = Date.now();
+    },
+    haMovido: () => seguido,
     cerrar: () => clearTimeout(espera),
   };
 }

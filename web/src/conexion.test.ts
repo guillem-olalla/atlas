@@ -130,6 +130,9 @@ describe("conexion en directo", () => {
     m.estado.responde = () => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "disco lleno" } as unknown) });
     await pasar(ESPERAS_MS[1]);
     expect(m.resumenes.at(-1)).toEqual([null, "disco lleno"]);
+    m.estado.responde = () => Promise.resolve({ ok: false, json: () => Promise.resolve({} as unknown) });
+    await pasar(ESPERAS_MS.at(-1)!);
+    expect(m.resumenes.at(-1)).toEqual([null, "no se puede leer el resumen"]); // un error sin motivo no pasa por lectura buena
     expect(m.fuentes).toHaveLength(1);
   });
 
