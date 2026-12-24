@@ -1,8 +1,9 @@
+import type { MouseEvent } from "react";
 import type { Mapa, Nodo } from "./modelo";
 import { NOMBRE_ESTADO } from "./modelo";
-import { Suceso } from "./Panel";
+import { Suceso, type Abrir } from "./Panel";
 import type { EnVivo } from "./useEnVivo";
-import { NO_LEIDO } from "./vivo";
+import { CAPA_SIN_DECLARAR, NO_LEIDO } from "./vivo";
 
 interface Datos {
   nodo: Nodo;
@@ -10,8 +11,8 @@ interface Datos {
   vivo: EnVivo | null; // null sin recolector
   cortos: Map<string, string>;
   ahora: Date;
-  abrir: (id: string) => void;
-  cerrar: () => void;
+  abrir: Abrir;
+  cerrar: (clic: MouseEvent<HTMLElement>) => void;
   anadir: () => void;
   aislar: () => void;
 }
@@ -41,11 +42,12 @@ function Actividad({ nodo, mapa, vivo, cortos, ahora, abrir }: Omit<Datos, "vivo
 export function Ficha(datos: Datos) {
   const { nodo, mapa, vivo, abrir, cerrar, anadir, aislar } = datos;
   return (
-    <aside className="detalle">
+    // Recibe el foco al abrirla con el teclado: el siguiente tabulador es «Cerrar».
+    <aside className="detalle" tabIndex={-1} aria-labelledby="titulo-ficha">
       <button className="cerrar" aria-label="Cerrar" onClick={cerrar}>
         ×
       </button>
-      <h2>{nodo.nombre}</h2>
+      <h2 id="titulo-ficha">{nodo.nombre}</h2>
       <p className={`chip estado-${nodo.estado}`}>{NOMBRE_ESTADO[nodo.estado]}</p>
       <dl>
         {CAMPOS.filter((k) => k !== "cliente" || nodo.cliente).map((k) => (
@@ -88,6 +90,7 @@ export function Ficha(datos: Datos) {
         )}
       </dl>
       <h3>Llamadas</h3>
+      {nodo.capa === CAPA_SIN_DECLARAR && <p className="vacio">Sin datos: la pieza no está en el manifiesto.</p>}
       <ul className="llamadas">
         {mapa.aristas
           .filter((a) => a.de === nodo.id || a.a === nodo.id)
@@ -95,7 +98,7 @@ export function Ficha(datos: Datos) {
             const otro = a.de === nodo.id ? a.a : a.de;
             return (
               <li key={i}>
-                {a.de === nodo.id ? "→" : "←"} <button onClick={() => abrir(otro)}>{otro}</button> ({a.tipo}: {a.protocolo})
+                {a.de === nodo.id ? "→" : "←"} <button onClick={(e) => abrir(otro, e)}>{otro}</button> ({a.tipo}: {a.protocolo})
               </li>
             );
           })}

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
+import { marcaBoton } from "./foco";
 import type { Mapa } from "./modelo";
 import type { EnVivo } from "./useEnVivo";
 import { cantidad, dolares, duracion, final, frase, gasto, haceCuanto, NO_LEIDO, SIN_DATOS, type Evento, type GastoModelo } from "./vivo";
@@ -22,10 +23,13 @@ function Conexion({ vivo, ahora }: { vivo: EnVivo; ahora: Date }) {
   );
 }
 
+/** Abre la ficha de una pieza desde un boton. */
+export type Abrir = (id: string, clic: MouseEvent<HTMLElement>) => void;
+
 interface Nombres {
   cortos: Map<string, string>;
   completo: (id: string) => string;
-  abrir: (id: string) => void;
+  abrir: Abrir;
 }
 
 /** La frase, con el nombre corto de cada pieza. Al pulsarlo se abre la pieza, que ensena el completo. */
@@ -36,7 +40,7 @@ function Frase({ evento, cortos, completo, abrir }: { evento: Evento } & Nombres
     i % 2 === 0 ? (
       t
     ) : (
-      <button key={i} className="nombre" title={completo(t)} onClick={() => abrir(t)}>
+      <button key={i} className="nombre" title={completo(t)} data-abre={marcaBoton(evento.id, i)} onClick={(e) => abrir(t, e)}>
         {cortos.get(t) ?? t}
       </button>
     ),
@@ -103,7 +107,7 @@ function Gasto({ g, tope }: { g: GastoModelo; tope: number }) {
   );
 }
 
-export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVivo; mapa: Mapa; cortos: Map<string, string>; faltan: string[]; abrir: (id: string) => void; ahora: Date }) {
+export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVivo; mapa: Mapa; cortos: Map<string, string>; faltan: string[]; abrir: Abrir; ahora: Date }) {
   const [todos, setTodos] = useState(false);
   const nombres = new Map(mapa.nodos.map((n) => [n.id, n.nombre]));
   const completo = (id: string) => nombres.get(id) ?? id;
@@ -120,7 +124,9 @@ export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVi
       {r?.error_emisores && <p className="directo-aviso">Nadie puede mandar actividad: el archivo de emisores no se entiende ({r.error_emisores}).</p>}
 
       <section>
-        <h2>Qué está pasando</h2>
+        <h2 id="titulo-panel" tabIndex={-1}>
+          Qué está pasando
+        </h2>
         {vivo.vistos.length === 0 ? (
           <p className="vacio">{vivo.lectura === "bien" ? "Todavía no hay actividad. Aparecerá aquí en cuanto una pieza haga algo." : NO_LEIDO[vivo.lectura]}</p>
         ) : (

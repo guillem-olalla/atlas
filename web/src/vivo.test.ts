@@ -6,6 +6,7 @@ import {
   conexionesSinDeclarar,
   conSinDeclarar,
   costeSuelto,
+  desfase,
   dolares,
   duracion,
   DURA_LUZ_MS,
@@ -17,6 +18,7 @@ import {
   MAX_VISTOS,
   sinDeclarar,
   sumar,
+  sumarResumen,
 } from "./vivo";
 
 const NBSP = /\s/g;
@@ -44,6 +46,60 @@ describe("sumar", () => {
     const vistos = sumar([], [viejo], AHORA);
     expect(vistos).toHaveLength(1);
     expect(luces(vistos, AHORA).piezas.size).toBe(0);
+  });
+});
+
+describe("lo que trae el resumen al abrir, recargar o reconectar", () => {
+  const hace = (ms: number, extra = {}) => evento({ ts: new Date(AHORA - ms).toISOString(), ...extra });
+  const encendidas = (vistos: ReturnType<typeof sumar>, ahora: number) => [...luces(vistos, ahora).piezas.keys()].sort();
+
+  it("solo enciende lo que aun lo estaria, y lo demas se apunta sin luz", () => {
+    const recientes = [hace(100_000, { origen: "vieja" }), hace(DURA_LUZ_MS, { origen: "justa" }), hace(DURA_LUZ_MS - 1, { origen: "por-poco" }), hace(1000, { origen: "nueva" })];
+    const vistos = sumarResumen([], resumen({ recientes }), AHORA);
+    expect(vistos).toHaveLength(4);
+    expect(encendidas(vistos, AHORA)).toEqual(["nueva", "por-poco"]);
+    // El reloj con el que se pinta puede ir hasta cinco segundos por detras: tampoco entonces se enciende lo apagado.
+    expect(encendidas(vistos, AHORA - 5000)).toEqual(["nueva", "por-poco"]);
+  });
+
+  it("la luz dura lo que le quedaba, no empieza de nuevo", () => {
+    const vistos = sumarResumen([], resumen({ recientes: [hace(5000)] }), AHORA);
+    expect(luces(vistos, AHORA).apagado).toBe(AHORA + 3000);
+    expect(encendidas(vistos, AHORA + 3000)).toEqual([]);
+  });
+
+  it.each([-3_600_000, -30_000, 30_000, 3_600_000])("da igual que el reloj del movil vaya %i ms mal", (error) => {
+    const movil = AHORA + error;
+    const vistos = sumarResumen([], resumen({ recientes: [hace(60_000, { origen: "vieja" }), hace(2000, { origen: "nueva" })] }), movil);
+    expect(encendidas(vistos, movil)).toEqual(["nueva"]);
+    expect(luces(vistos, movil).apagado).toBe(movil + 6000);
+    // Y lo que llega despues por el flujo se enciende como ahora, aunque para el movil sea viejo o futuro.
+    const luego = sumar(vistos, [hace(0, { origen: "directa" })], movil, desfase(new Date(AHORA).toISOString(), movil));
+    expect(luces(luego, movil).piezas.get("directa")).toBeDefined();
+    expect(luego[0].luz).toBe(movil);
+  });
+
+  it("un emisor con el reloj por delante no alarga la luz", () => {
+    expect(luces(sumarResumen([], resumen({ recientes: [hace(-60_000)] }), AHORA), AHORA).apagado).toBe(AHORA + DURA_LUZ_MS);
+  });
+
+  it("al reconectar no vuelve a encender lo que ya se habia apagado", () => {
+    const e = hace(0);
+    const antes = sumar([], [e], AHORA);
+    const luego = sumarResumen(antes, resumen({ generado_en: new Date(AHORA + 20_000).toISOString(), recientes: [e] }), AHORA + 20_000);
+    expect(encendidas(luego, AHORA + 20_000)).toEqual([]);
+  });
+
+  it("si se perdieron mas de los que caben en el resumen, los que vuelven por el flujo tampoco se encienden", () => {
+    const perdidos = Array.from({ length: MAX_VISTOS + 10 }, (_, i) => hace(60_000 - i, { origen: `perdida-${i}` }));
+    const vistos = sumarResumen([], resumen({ recientes: perdidos.slice(-MAX_VISTOS) }), AHORA);
+    expect(encendidas(sumar(vistos, perdidos, AHORA), AHORA)).toEqual([]);
+  });
+
+  it("si la hora del servidor no se entiende, no enciende nada", () => {
+    const vistos = sumarResumen([], resumen({ generado_en: "", recientes: [hace(0)] }), AHORA);
+    expect([vistos.length, luces(vistos, AHORA).apagado]).toEqual([1, null]);
+    expect(desfase("", AHORA)).toBe(0);
   });
 });
 
@@ -86,9 +142,12 @@ describe("piezas sin declarar", () => {
   it("se ven en el mapa en su propia columna, tambien con el filtro de fase mas corto", () => {
     const m = conSinDeclarar(MAPA, ["nueva"]);
     expect(m.capas.at(-1)).toEqual({ id: "sin-declarar", orden: 4, nombre: "Faltan por declarar" });
-    const v = visibles(m, { ...filtrosIniciales(m.fases), faseMax: "F0" });
-    expect(v.nodos.map((n) => n.id)).toContain("nueva");
+    for (const faseMax of m.fases) expect(visibles(m, { ...filtrosIniciales(m.fases), faseMax }).nodos.map((n) => n.id)).toContain("nueva");
     expect(MAPA.nodos).toHaveLength(2); // el mapa leido no se toca
+  });
+
+  it("no se inventa su fase", () => {
+    expect(conSinDeclarar(MAPA, ["nueva"]).nodos.at(-1)).toMatchObject({ id: "nueva", fase: "sin datos", riesgo: "sin datos" });
   });
 
   it("sin ninguna, el mapa es el mismo objeto", () => {

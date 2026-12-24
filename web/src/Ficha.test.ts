@@ -6,7 +6,7 @@ import { Ficha } from "./Ficha";
 import type { Nodo } from "./modelo";
 import { nombresCortos } from "./nombres";
 import type { EnVivo } from "./useEnVivo";
-import { sumar } from "./vivo";
+import { conSinDeclarar, sumar } from "./vivo";
 
 const nada = () => {};
 const VIVO: EnVivo = { situacion: "en-vivo", cortadoDesde: null, vistos: [], resumen: resumen(), error: null, lectura: "bien" };
@@ -39,6 +39,18 @@ describe("ficha", () => {
     const t = html({}, { ...VIVO, lectura: "fallida", vistos: sumar([], [evento({ destino: "memoria" })], AHORA) });
     expect(t).toContain("Memoria");
     expect(t).not.toContain("no se ha podido leer");
+  });
+
+  it("de una pieza sin declarar dice que no hay datos de sus llamadas, y por que", () => {
+    const sinDeclarar = conSinDeclarar(MAPA, ["nueva"]).nodos.at(-1)!;
+    expect(html(sinDeclarar)).toContain('<h3>Llamadas</h3><p class="vacio">Sin datos: la pieza no está en el manifiesto.</p>');
+    expect(html(sinDeclarar)).toContain("<dt>fase</dt><dd>sin datos</dd>");
+    expect(html()).not.toContain("no está en el manifiesto");
+  });
+
+  it("puede recibir el foco, y lo siguiente es «Cerrar»", () => {
+    expect(html()).toMatch(/^<aside class="detalle" tabindex="-1" aria-labelledby="titulo-ficha"><button class="cerrar"/);
+    expect(html()).toContain('<h2 id="titulo-ficha">');
   });
 
   it("sin recolector no habla de actividad", () => {
