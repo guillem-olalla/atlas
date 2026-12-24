@@ -178,4 +178,14 @@ describe("seguimiento", () => {
     s.cerrar();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("si se acaba de encuadrar por otra causa, espera la pausa antes de irse, y no cuenta como haber seguido", () => {
+    const s = seguidor();
+    s.esperar();
+    s.actualizar([["aparte"]], POS, true);
+    vi.advanceTimersByTime(PAUSA_MS - 1);
+    expect([movimientos.length, s.haMovido()]).toEqual([0, false]);
+    vi.advanceTimersByTime(1);
+    expect([movimientos.length, ve("aparte"), s.haMovido()]).toEqual([1, true, true]);
+  });
 });

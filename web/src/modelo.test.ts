@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alternar, avisos, filtrosIniciales, marcado, nodosDeRepo, recuento, repos, vecinos, visibles, type Arista, type Nodo } from "./modelo";
+import { aislarPieza, aislarProyecto, alternar, avisos, filtrosIniciales, marcado, nodosDeRepo, recuento, repos, vecinos, visibles, type Arista, type Nodo } from "./modelo";
 
 function nodo(id: string, extra: Partial<Nodo> = {}): Nodo {
   return {
@@ -98,13 +98,50 @@ describe("aislar", () => {
 
 describe("alternar", () => {
   const todos = ["x", "y", "z"];
-  it("vacio es todos; desmarcar uno deja los demas", () => {
-    expect([...alternar(new Set(), "x", todos)].sort()).toEqual(["y", "z"]);
+  it("null es todos; desmarcar uno deja los demas", () => {
+    expect(alternar(null, "x", todos)).toEqual(new Set(["y", "z"]));
   });
-  it("volver a marcarlos todos deja el conjunto vacio", () => {
-    expect(alternar(new Set(["y", "z"]), "x", todos).size).toBe(0);
-    expect(marcado(new Set(), "x")).toBe(true);
+  it("volver a marcarlos todos es otra vez null", () => {
+    expect(alternar(new Set(["y", "z"]), "x", todos)).toBeNull();
+    expect(marcado(null, "x")).toBe(true);
     expect(marcado(new Set(["y"]), "x")).toBe(false);
+  });
+  it("desmarcar el ultimo deja ninguno, que no es lo mismo que todos", () => {
+    const ninguno = alternar(new Set(["x"]), "x", todos);
+    expect(ninguno).toEqual(new Set());
+    expect(todos.map((v) => marcado(ninguno, v))).toEqual([false, false, false]);
+    expect(alternar(ninguno, "z", todos)).toEqual(new Set(["z"]));
+  });
+  it("un valor que ya no existe no cuenta para saber si estan todos", () => {
+    expect(alternar(new Set(["x", "viejo"]), "y", todos)).toEqual(new Set(["x", "viejo", "y"]));
+    expect(alternar(new Set(["x", "y", "viejo"]), "z", todos)).toBeNull();
+  });
+  it.each(["capas", "tipos", "estados", "clientes"] as const)("con ninguno marcado en %s no se ve ninguna pieza", (grupo) => {
+    expect(visibles(mapa, { ...filtrosIniciales(fases), [grupo]: new Set() })).toEqual({ nodos: [], aristas: [] });
+  });
+});
+
+describe("proyecto aislado", () => {
+  const base = filtrosIniciales(fases);
+  const app = aislarProyecto(base, nodos, "ejemplo/app");
+
+  it("se recuerda cual es, para que el selector lo ensene", () => {
+    expect([app.proyecto, app.aislar]).toEqual(["ejemplo/app", new Set(["a", "b"])]);
+    expect(base.proyecto).toBeNull();
+  });
+  it("se olvida al quitar el aislamiento", () => {
+    expect(aislarProyecto(app, nodos, "")).toEqual(base);
+  });
+  it("se olvida al cambiarlo por piezas sueltas", () => {
+    expect(aislarPieza(app, "a", false)).toEqual({ ...base, aislar: new Set(["a"]) });
+    expect(aislarPieza(app, "c", true)).toEqual({ ...base, aislar: new Set(["a", "b", "c"]) });
+  });
+  it("sumar una pieza que ya estaba no lo cambia", () => {
+    expect(aislarPieza(app, "a", true)).toEqual(app);
+  });
+  it("no toca los demas filtros", () => {
+    const f = { ...base, faseMax: "F1", saltos: 3 };
+    for (const x of [aislarProyecto(f, nodos, "ejemplo/app"), aislarPieza(f, "a", true)]) expect([x.faseMax, x.saltos]).toEqual(["F1", 3]);
   });
 });
 
@@ -138,9 +175,16 @@ describe("avisos", () => {
   });
 
   it("avisa si no se conoce la caducidad, si falla la lectura y si el manifiesto tiene errores", () => {
-    const r = avisos({ ...bien, token_caduca: null, error: "GitHub caido", errores_manifiesto: ["x"] }, ahora);
+    const r = avisos({ ...bien, token_caduca: null, error: "ErrorGitHub: GitHub respondio 401 en https://ejemplo", errores_manifiesto: ["x"] }, ahora);
     expect(r.map((a) => a.tipo)).toEqual(["token", "error", "manifiesto"]);
-    expect(avisos(bien, ahora, "sin red")[0].texto).toContain("sin red");
+  });
+
+  it("el aviso de una lectura fallida no lleva texto tecnico, venga de donde venga", () => {
+    const servicio = avisos({ ...bien, error: "ErrorGitHub: GitHub respondio 401 en https://ejemplo" }, ahora);
+    expect(servicio.map((a) => a.tipo)).toEqual(["error"]);
+    expect(servicio[0].texto).toBe("El servicio no ha podido leer los datos nuevos. Se ve lo último que leyó y lo vuelve a intentar solo.");
+    const red = avisos({ ...bien, error: "ErrorGitHub: 401" }, ahora, "sin-conexion");
+    expect(red.map((a) => a.texto)).toEqual(["No se ha podido actualizar el mapa. No hay conexión con el servicio. Se ve el último que llegó y se vuelve a intentar solo."]);
   });
 });
 

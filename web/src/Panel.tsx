@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Mapa } from "./modelo";
 import type { EnVivo } from "./useEnVivo";
-import { cantidad, dolares, duracion, final, frase, gasto, haceCuanto, SIN_DATOS, type Evento, type GastoModelo } from "./vivo";
+import { cantidad, dolares, duracion, final, frase, gasto, haceCuanto, NO_LEIDO, SIN_DATOS, type Evento, type GastoModelo } from "./vivo";
 
 const POCOS = 5;
 
@@ -13,7 +13,7 @@ function Conexion({ vivo, ahora }: { vivo: EnVivo; ahora: Date }) {
   const ultimo = vivo.vistos[0]?.evento;
   return (
     <p className={`conexion conexion-${vivo.situacion}`} role="status">
-      {vivo.situacion === "en-vivo" && <>En directo. {ultimo ? `Lo último, ${haceCuanto(ultimo.ts, ahora.getTime())}.` : "Todavía no ha llegado nada."}</>}
+      {vivo.situacion === "en-vivo" && <>En directo. {ultimo ? `Lo último, ${haceCuanto(ultimo.ts, ahora.getTime())}.` : vivo.lectura === "bien" && "Todavía no ha llegado nada."}</>}
       {vivo.situacion === "conectando" && "Conectando…"}
       {vivo.situacion === "cortado" && (
         <>Sin directo{vivo.cortadoDesde && ` desde las ${hora(vivo.cortadoDesde)}`}. El mapa sigue funcionando y esto se reconecta solo.</>
@@ -122,7 +122,7 @@ export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVi
       <section>
         <h2>Qué está pasando</h2>
         {vivo.vistos.length === 0 ? (
-          <p className="vacio">Todavía no hay actividad. Aparecerá aquí en cuanto una pieza haga algo.</p>
+          <p className="vacio">{vivo.lectura === "bien" ? "Todavía no hay actividad. Aparecerá aquí en cuanto una pieza haga algo." : NO_LEIDO[vivo.lectura]}</p>
         ) : (
           <ol className="sucesos">
             {sucesos.map(({ evento }) => (
@@ -171,7 +171,7 @@ export function Panel({ vivo, mapa, cortos, faltan, abrir, ahora }: { vivo: EnVi
       <section>
         <h2>Quién eligió el modelo</h2>
         {!r || r.por_regla.length === 0 ? (
-          <p className="vacio">Reglas del router: {SIN_DATOS}. Ninguna llamada ha dicho qué regla la eligió.</p>
+          <p className="vacio">{vivo.lectura === "bien" ? `Reglas del router: ${SIN_DATOS}. Ninguna llamada ha dicho qué regla la eligió.` : NO_LEIDO[vivo.lectura]}</p>
         ) : (
           <table className="reglas">
             <thead>

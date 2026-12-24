@@ -1,14 +1,17 @@
 import { Background, Controls, Handle, MiniMap, NodeToolbar, Panel as Rincon, Position, ReactFlow, useReactFlow, useStore, useStoreApi, type Rect, type Edge, type Node, type NodeProps } from "@xyflow/react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { crearCargador, type Cargador, type Fallo } from "./carga";
 import { ALTO, ANCHO, contorno, disponer, type Disposicion } from "./disposicion";
+import { Ficha } from "./Ficha";
 import {
+  aislarPieza,
+  aislarProyecto,
   alternar,
   avisos,
   ESTADOS,
   filtrosIniciales,
   marcado,
   NOMBRE_ESTADO,
-  nodosDeRepo,
   recuento,
   repos,
   SIN_CLIENTE,
@@ -16,14 +19,16 @@ import {
   type Filtros,
   type Mapa,
   type Nodo,
+  type Seleccion,
 } from "./modelo";
 import { nombresCortos } from "./nombres";
-import { Panel, Suceso } from "./Panel";
+import { Panel } from "./Panel";
 import { BAJO, crearSeguidor, hueco, LEGIBLE, puntas, rotulo, type Posiciones } from "./seguir";
+import { SinMapa } from "./SinMapa";
+import { abreFicha, cierraFicha } from "./teclado";
 import { useEnVivo } from "./useEnVivo";
 import { CAPA_SIN_DECLARAR, claveArista, conexionesSinDeclarar, conSinDeclarar, costeSuelto, gasto, luces, sinDeclarar, type Luces } from "./vivo";
 
-const REFRESCO_MS = 60_000;
 const RELOJ_MS = 30_000;
 const RELOJ_VIVO_MS = 5_000; // con el directo, «hace 12 s» tiene que moverse
 const MEDIA_ETIQUETA = 125; // px: a menos de esto del borde, la etiqueta centrada se saldria del mapa
@@ -95,13 +100,14 @@ interface Seguimiento {
   grupos: string[][];
   pos: Posiciones;
   todo: Rect | null; // el mapa entero
+  inicial: boolean; // todavia no se ha cambiado lo que se ve
   activo: boolean;
   reanudado: number;
   ultimo: string[];
 }
 
 /** Mueve el mapa hacia lo que se enciende. Las reglas, en seguir.ts. */
-function Seguir({ grupos, pos, todo, activo, reanudado, ultimo }: Seguimiento) {
+function Seguir({ grupos, pos, todo, inicial, activo, reanudado, ultimo }: Seguimiento) {
   const { getViewport, setViewport, fitBounds } = useReactFlow();
   const almacen = useStoreApi();
   const ancho = useStore((s) => s.width);
@@ -114,10 +120,18 @@ function Seguir({ grupos, pos, todo, activo, reanudado, ultimo }: Seguimiento) {
     }),
   );
   useEffect(() => seguidor.cerrar, [seguidor]);
-  // Hasta que pasa algo se ve el mapa entero, tambien si le sale la columna de lo que falta por declarar. No sirve
-  // el fitView de React Flow: llega tarde y desharia el primer acercamiento.
+  const encuadrado = useRef(false);
+  // Al empezar, y cada vez que cambia lo que se ve (entonces React Flow se monta de nuevo), se encuadra todo, tambien
+  // con una ficha abierta o sin seguir la actividad. Despues, hasta que pasa algo, se mantiene encuadrado, tambien si
+  // le sale la columna de lo que falta por declarar. No sirve el fitView de React Flow: llega tarde y desharia el
+  // primer acercamiento.
   useEffect(() => {
-    if (todo && ancho > 0 && activo && !seguidor.haMovido()) void fitBounds(todo);
+    if (!todo || ancho === 0 || alto === 0) return;
+    if (!encuadrado.current) {
+      encuadrado.current = true;
+      if (!inicial) seguidor.esperar(); // que de tiempo a ver lo que se ha elegido
+      void fitBounds(todo);
+    } else if (activo && !seguidor.haMovido()) void fitBounds(todo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todo, ancho, alto]);
   useEffect(() => {
@@ -155,8 +169,8 @@ function Casillas({ titulo, valores, nombres, seleccion, cambiar }: {
   titulo: string;
   valores: string[];
   nombres?: Record<string, string>;
-  seleccion: Set<string>;
-  cambiar: (s: Set<string>) => void;
+  seleccion: Seleccion;
+  cambiar: (s: Seleccion) => void;
 }) {
   return (
     <fieldset>
@@ -174,35 +188,32 @@ function Casillas({ titulo, valores, nombres, seleccion, cambiar }: {
 export function App() {
   const [leido, setLeido] = useState<Mapa | null>(null);
   const [verFiltros, setVerFiltros] = useState(false);
-  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+  const [leyendo, setLeyendo] = useState(true);
+  const cargador = useRef<Cargador | null>(null);
   const [filtros, setFiltros] = useState<Filtros | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
   const [ahora, setAhora] = useState(() => new Date());
-  const [disposicion, setDisposicion] = useState<(Disposicion & { clave: string }) | null>(null);
+  const [disposicion, setDisposicion] = useState<(Disposicion & { clave: string; inicial: boolean }) | null>(null);
   const [siguiendo, setSiguiendo] = useState(true);
   const [reanudado, setReanudado] = useState(0);
 
   useEffect(() => {
-    let vivo = true;
-    async function cargar() {
-      try {
-        const r = await fetch("/api/mapa", { cache: "no-store" });
-        const datos = await r.json();
-        if (!r.ok) throw new Error(datos.error ?? `HTTP ${r.status}`);
-        if (!vivo) return;
-        setLeido(datos as Mapa);
-        setErrorCarga(null);
-        setFiltros((f) => f ?? filtrosIniciales((datos as Mapa).fases));
-      } catch (e) {
-        if (vivo) setErrorCarga(e instanceof Error ? e.message : String(e));
-      }
-    }
-    cargar();
-    const t1 = setInterval(cargar, REFRESCO_MS);
-    return () => {
-      vivo = false;
-      clearInterval(t1);
-    };
+    const c = crearCargador({
+      leyendo: () => setLeyendo(true),
+      mapa: (m) => {
+        setLeyendo(false);
+        setLeido(m);
+        setFallo(null);
+        setFiltros((f) => f ?? filtrosIniciales(m.fases));
+      },
+      fallo: (f) => {
+        setLeyendo(false);
+        setFallo(f);
+      },
+    });
+    cargador.current = c;
+    return c.cerrar;
   }, []);
 
   const enVivo = useEnVivo(leido?.en_vivo === true);
@@ -225,6 +236,13 @@ export function App() {
     return () => clearTimeout(t);
   }, [encendidas]);
 
+  useEffect(() => {
+    if (elegido === null) return;
+    const alPulsar = (e: KeyboardEvent) => cierraFicha(e, (e.target as Element | null)?.tagName) && setElegido(null);
+    document.addEventListener("keydown", alPulsar);
+    return () => document.removeEventListener("keydown", alPulsar);
+  }, [elegido]);
+
   const vista = useMemo(() => (mapa && filtros ? visibles(mapa, filtros) : null), [mapa, filtros]);
   const claveVista = vista ? vista.nodos.map((n) => n.id).join(",") + "|" + vista.aristas.length : "";
   // Lo que ha elegido ver la persona: una pieza nueva sin declarar no lo cambia, asi que no reinicia el mapa.
@@ -233,7 +251,9 @@ export function App() {
   useEffect(() => {
     if (!mapa || !vista) return;
     let vivo = true;
-    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => vivo && setDisposicion({ ...d, clave: claveFiltros }));
+    disponer(mapa.capas, vista.nodos, vista.aristas).then((d) => {
+      if (vivo) setDisposicion((antes) => ({ ...d, clave: claveFiltros, inicial: antes === null || (antes.inicial && antes.clave === claveFiltros) }));
+    });
     return () => {
       vivo = false;
     };
@@ -286,18 +306,17 @@ export function App() {
   }, [vista, disposicion, elegido, encendidas]);
 
   if (!mapa || !filtros || !vista) {
-    return <div className="cargando">{errorCarga ? `No se pudo cargar el mapa: ${errorCarga}` : "Cargando el mapa…"}</div>;
+    return <SinMapa fallo={fallo} leyendo={leyendo} reintentar={() => cargador.current?.reintentar()} />;
   }
 
-  const lista = avisos(mapa, ahora, errorCarga);
+  const lista = avisos(mapa, ahora, fallo);
   const cuenta = recuento(vista.nodos);
-  const sucesosElegido = (vistos ?? []).filter(({ evento: e }) => e.origen === elegido || e.destino === elegido).slice(0, 5);
-  const nombreCompleto = (id: string) => mapa.nodos.find((n) => n.id === id)?.nombre ?? id;
   const soltar = () => setSiguiendo(false);
   const nodoElegido = mapa.nodos.find((n) => n.id === elegido) ?? null;
   const tipos = [...new Set(mapa.nodos.map((n) => n.tipo))].sort();
   const clientes = [...new Set(mapa.nodos.map((n) => n.cliente ?? SIN_CLIENTE))].sort();
   const nombresClientes = { [SIN_CLIENTE]: "sin cliente" };
+  const quitarFiltros = () => setFiltros(filtrosIniciales(mapa.fases));
   const poner = (cambio: Partial<Filtros>) => setFiltros({ ...filtros, ...cambio });
 
   return (
@@ -310,7 +329,7 @@ export function App() {
           </button>
         )}
         <span className="cuenta">
-          {vista.nodos.length} de {mapa.nodos.length} piezas ·{" "}
+          {vista.nodos.length} de {mapa.nodos.length} piezas{vista.nodos.length > 0 && " · "}
           {ESTADOS.filter((e) => cuenta[e] > 0).map((e) => (
             <span key={e} className={`chip estado-${e}`}>
               {NOMBRE_ESTADO[e]} {cuenta[e]}
@@ -363,7 +382,7 @@ export function App() {
             <legend>Aislar</legend>
             <label>
               Proyecto{" "}
-              <select value="" onChange={(e) => e.target.value && poner({ aislar: nodosDeRepo(mapa.nodos, e.target.value) })}>
+              <select value={filtros.proyecto ?? ""} onChange={(e) => setFiltros(aislarProyecto(filtros, mapa.nodos, e.target.value))}>
                 <option value="">elige un repo…</option>
                 {repos(mapa.nodos).map((r) => (
                   <option key={r} value={r}>
@@ -380,14 +399,21 @@ export function App() {
             {filtros.aislar.size > 0 && (
               <>
                 <div className="aislados">{[...filtros.aislar].sort().join(", ")}</div>
-                <button onClick={() => poner({ aislar: new Set() })}>Quitar aislamiento</button>
+                <button onClick={() => setFiltros(aislarProyecto(filtros, mapa.nodos, ""))}>Quitar aislamiento</button>
               </>
             )}
           </fieldset>
-          <button onClick={() => setFiltros(filtrosIniciales(mapa.fases))}>Quitar todos los filtros</button>
+          <button onClick={quitarFiltros}>Quitar todos los filtros</button>
         </aside>
         <section
           className="lienzo"
+          // React Flow da el foco a las piezas, pero con el teclado no avisa a onNodeClick.
+          onKeyDown={(e) => {
+            const pieza = (e.target as Element).closest<HTMLElement>(".react-flow__node-pieza");
+            if (!pieza?.dataset.id || !abreFicha(e)) return;
+            e.preventDefault();
+            setElegido(pieza.dataset.id);
+          }}
           // Los botones de zoom, el mapa pequeno y el tabulador mueven el mapa sin avisar en onMove.
           onClickCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__controls") && soltar() : undefined}
           onPointerDownCapture={hayVivo ? (e) => (e.target as Element).closest(".react-flow__minimap") && soltar() : undefined}
@@ -396,13 +422,15 @@ export function App() {
         >
           <ContextoLuces.Provider value={enciende}>
             <ReactFlow
-              // En directo aparecen columnas y encuadra Seguir. Sin el, como siempre.
-              key={hayVivo ? disposicion?.clave : claveVista}
+              // Al cambiar lo que se ve se monta de nuevo, con la disposicion ya hecha, y se encuadra: en directo lo
+              // hace Seguir y, sin el, fitView.
+              key={disposicion?.clave}
               nodes={flujo.nodes}
               edges={flujo.edges}
               nodeTypes={tiposNodo}
               nodesDraggable={false}
               nodesConnectable={false}
+              edgesFocusable={false}
               fitView={!hayVivo}
               minZoom={0.05}
               onNodeClick={(_, n) => n.type === "pieza" && setElegido(n.id)}
@@ -411,10 +439,16 @@ export function App() {
               onMove={hayVivo ? (e) => e && soltar() : undefined}
             >
               <Background />
+              {vista.nodos.length === 0 && mapa.nodos.length > 0 && (
+                <div className="sin-piezas">
+                  <p role="status">Ninguna pieza cumple estos filtros</p>
+                  <button onClick={quitarFiltros}>Quitar los filtros</button>
+                </div>
+              )}
               {hayVivo && (
                 <>
                   <Zoom />
-                  <Seguir grupos={grupos} pos={pos} todo={todo} activo={siguiendo && elegido === null} reanudado={reanudado} ultimo={vistos?.[0] ? puntas(vistos[0].evento) : []} />
+                  <Seguir grupos={grupos} pos={pos} todo={todo} inicial={disposicion?.inicial ?? true} activo={siguiendo && elegido === null} reanudado={reanudado} ultimo={vistos?.[0] ? puntas(vistos[0].evento) : []} />
                   {!siguiendo && (
                     <Rincon position="bottom-center">
                       <button
@@ -437,82 +471,17 @@ export function App() {
           </ContextoLuces.Provider>
         </section>
         {nodoElegido && (
-          <aside className="detalle">
-            <button className="cerrar" onClick={() => setElegido(null)}>
-              ×
-            </button>
-            <h2>{nodoElegido.nombre}</h2>
-            <p className={`chip estado-${nodoElegido.estado}`}>{NOMBRE_ESTADO[nodoElegido.estado]}</p>
-            <dl>
-              {(["id", "capa", "tipo", "fase", "riesgo", "ejecuta", "identidad", "donde", "dueno"] as const).map((k) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{String(nodoElegido[k])}</dd>
-                </div>
-              ))}
-              {nodoElegido.issue_url && (
-                <div>
-                  <dt>issue</dt>
-                  <dd>
-                    <a href={nodoElegido.issue_url} target="_blank" rel="noreferrer">
-                      #{nodoElegido.issue}
-                    </a>
-                  </dd>
-                </div>
-              )}
-              {(nodoElegido.mejoras ?? []).length > 0 && (
-                <div>
-                  <dt>mejoras</dt>
-                  <dd>{nodoElegido.mejoras!.map((x) => `#${x}`).join(", ")}</dd>
-                </div>
-              )}
-              {nodoElegido.enlaces?.repo && (
-                <div>
-                  <dt>repo</dt>
-                  <dd>{nodoElegido.enlaces.repo}</dd>
-                </div>
-              )}
-              {(nodoElegido.cubre ?? []).length > 0 && (
-                <div>
-                  <dt>cubre</dt>
-                  <dd>
-                    {nodoElegido.cubre!.map((c) => (
-                      <div key={c}>{c}</div>
-                    ))}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <h3>Llamadas</h3>
-            <ul className="llamadas">
-              {mapa.aristas
-                .filter((a) => a.de === nodoElegido.id || a.a === nodoElegido.id)
-                .map((a, i) => {
-                  const otro = a.de === nodoElegido.id ? a.a : a.de;
-                  return (
-                    <li key={i}>
-                      {a.de === nodoElegido.id ? "→" : "←"} <button onClick={() => setElegido(otro)}>{otro}</button> ({a.tipo}: {a.protocolo})
-                    </li>
-                  );
-                })}
-            </ul>
-            {hayVivo && (
-              <>
-                <h3>Actividad reciente</h3>
-                {sucesosElegido.length === 0 ? (
-                  <p className="vacio">Sin datos: nada entre lo último que ha llegado.</p>
-                ) : (
-                  <ol className="sucesos">
-                    {sucesosElegido.map(({ evento }) => (
-                      <Suceso key={evento.id} evento={evento} cortos={cortos} completo={nombreCompleto} abrir={setElegido} ahora={ahora} />
-                    ))}
-                  </ol>
-                )}
-              </>
-            )}
-            <button onClick={() => poner({ aislar: new Set([...filtros.aislar, nodoElegido.id]) })}>Añadir al aislamiento</button>{" "}
-            <button onClick={() => poner({ aislar: new Set([nodoElegido.id]) })}>Aislar solo esta</button>
-          </aside>
+          <Ficha
+            nodo={nodoElegido}
+            mapa={mapa}
+            vivo={enVivo}
+            cortos={cortos}
+            ahora={ahora}
+            abrir={setElegido}
+            cerrar={() => setElegido(null)}
+            anadir={() => setFiltros(aislarPieza(filtros, nodoElegido.id, true))}
+            aislar={() => setFiltros(aislarPieza(filtros, nodoElegido.id, false))}
+          />
         )}
         {enVivo && !nodoElegido && <Panel vivo={enVivo} mapa={mapa} cortos={cortos} faltan={faltan} abrir={setElegido} ahora={ahora} />}
       </main>

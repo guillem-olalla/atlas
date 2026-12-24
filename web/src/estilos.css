@@ -66,7 +66,8 @@ header h1 {
 .chip.estado-en_curso { background: var(--en_curso); }
 .chip.estado-bloqueado { background: var(--bloqueado); }
 .chip.estado-pendiente { background: var(--pendiente); }
-.chip.estado-desconocido { background: var(--desconocido); }
+/* En blanco sobre este naranja no se lee: 3 a 1. */
+.chip.estado-desconocido { background: var(--desconocido); color: #1f1f1f; }
 
 .avisos {
   padding: 6px 14px;
@@ -240,6 +241,24 @@ main {
 .cargando {
   padding: 40px;
   font-size: 16px;
+}
+
+.sin-piezas {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-size: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.sin-piezas button {
+  pointer-events: auto;
 }
 
 /* ---------- en directo ---------- */
@@ -484,10 +503,11 @@ main {
   display: none;
 }
 
-/* ---------- movil ---------- */
+/* ---------- movil y ventana mediana ---------- */
+/* Hasta 1000 px, con los filtros y el panel a los lados, al mapa no le queda sitio. */
 /* Todo cuelga de .con-directo: sin recolector, la web se queda como estaba. */
 
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .con-directo {
     height: 100dvh;
   }
