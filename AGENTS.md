@@ -28,6 +28,7 @@ Mapa vivo de un harness de agentes: lee un manifiesto YAML y las issues de un re
 
 - **`.agents/skills/frontend-design/`:** la skill `frontend-design` de `anthropics/skills`, copiada sin cambios del commit `c82f95bc9d46711013adb11f692bcd915f559ce0` (2026-12-04), con su licencia Apache 2.0 al lado (`LICENSE.txt`). Se lee antes de diseñar o rehacer la interfaz de `web/`.
 - Una skill de terceros no se edita aquí: para cambiarla se copia de nuevo desde otro commit fijado, en su propio PR. `tests/test_skills.py` falla si un archivo no es la copia exacta, si falta la licencia o si este archivo no cita el origen y el commit.
+- **`.claude/skills/` es una copia idéntica de `.agents/skills/`**, porque Claude Code solo busca skills ahí. No se edita: se cambia `.agents/skills/` y se copia la carpeta entera en el mismo PR. Lo comprueba el mismo test.
 
 ## Issues
 
