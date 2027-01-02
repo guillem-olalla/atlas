@@ -3,12 +3,15 @@
 Cada skill se copia sin cambios desde un commit de su repo de origen, con su licencia al lado, y
 AGENTS.md cita ese commit. Para cambiarla se copia de nuevo desde otro commit, en su propio PR, y se
 actualizan a la vez este test y AGENTS.md.
+
+Claude Code solo busca skills en .claude/skills/: ahi va una copia identica, que tampoco se edita.
 """
 import hashlib
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 SKILLS = RAIZ / ".agents" / "skills"
+COPIA = RAIZ / ".claude" / "skills"
 
 # skill -> repo de origen, commit fijado y sha256 de cada archivo copiado
 FIJADAS = {
@@ -39,6 +42,16 @@ def test_cada_skill_es_la_copia_exacta_del_commit_fijado():
         assert archivos == sorted(fijada["archivos"]), nombre
         for archivo, esperado in fijada["archivos"].items():
             assert _sha256(carpeta / archivo) == esperado, f"{nombre}/{archivo} no es la copia fijada"
+
+
+def _contenido(carpeta: Path) -> dict[str, bytes]:
+    return {p.relative_to(carpeta).as_posix(): p.read_bytes() for p in carpeta.rglob("*") if p.is_file()}
+
+
+def test_la_copia_para_claude_code_es_identica():
+    original, copia = _contenido(SKILLS), _contenido(COPIA)
+    assert original
+    assert copia == original, "copia .agents/skills/ entera en .claude/skills/"
 
 
 def test_cada_skill_lleva_su_licencia():
